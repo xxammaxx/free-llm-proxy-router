@@ -1,0 +1,275 @@
+{
+  "schema": 1,
+  "updated_at": "2026-11-16",
+  "notes": "Local policy layer for free-llm-proxy-router. category: recurring_free = recharging free tier, limited_time = promo/experimental free access that can end, one_time_credit = trial/starter credit. privacy.private_repos_ok is true only when the provider's own official documentation states that API inputs/outputs are not used for model training. Sources are listed per provider.",
+  "defaults": {
+    "category": "unclassified",
+    "privacy": {
+      "posture": "unknown",
+      "note": "No reviewed privacy statement in the local policy file.",
+      "private_repos_ok": false
+    }
+  },
+  "providers": {
+    "groq": {
+      "name": "Groq",
+      "category": "recurring_free",
+      "free_quota": "Free tier per model, generous daily request/token limits (e.g. llama-3.1-8b 14,400 req/day)",
+      "quota_reset": "Per-model; reset returned in x-ratelimit-reset-* headers",
+      "access_requirements": "Free account, API key, no credit card",
+      "signup_url": "https://console.groq.com/keys",
+      "privacy": {
+        "posture": "clear_no_training",
+        "note": "GroqCloud docs: customer data not retained by default for inference; no training on API data. Usage metadata is retained.",
+        "private_repos_ok": true,
+        "source": "https://console.groq.com/docs/your-data"
+      }
+    },
+    "gemini": {
+      "name": "Google AI Studio (Gemini)",
+      "category": "recurring_free",
+      "free_quota": "Free tier with per-model RPM/TPM/RPD limits",
+      "quota_reset": "RPD resets at midnight Pacific Time",
+      "access_requirements": "Google account, AI Studio API key, no credit card",
+      "signup_url": "https://aistudio.google.com/app/apikey",
+      "privacy": {
+        "posture": "trains_on_free_tier",
+        "note": "Google pricing docs: on the free tier, prompts and responses are used to improve Google products.",
+        "private_repos_ok": false,
+        "source": "https://ai.google.dev/gemini-api/docs/pricing"
+      }
+    },
+    "openrouter": {
+      "name": "OpenRouter",
+      "category": "recurring_free",
+      "free_quota": "Only models with zero prompt/completion price (pricing.prompt=0, :free suffix)",
+      "quota_reset": "Per-model provider limits",
+      "access_requirements": "Account + API key; free-model access may be limited by account history",
+      "signup_url": "https://openrouter.ai/settings/keys",
+      "privacy": {
+        "posture": "provider_dependent",
+        "note": "Each upstream provider has its own logging/training policy. OpenRouter offers an account-level opt-out from providers that train; default routing can reach training providers.",
+        "private_repos_ok": false,
+        "source": "https://openrouter.ai/docs/guides/privacy/provider-logging"
+      }
+    },
+    "mistral": {
+      "name": "Mistral AI",
+      "category": "recurring_free",
+      "free_quota": "Free 'Experiment' plan with workspace-level rate limits",
+      "quota_reset": "Monthly plan allowance; per-minute limits continuous",
+      "access_requirements": "Account, phone verification, API key",
+      "signup_url": "https://console.mistral.ai/api-keys",
+      "privacy": {
+        "posture": "trains_on_free_tier_by_default",
+        "note": "Mistral states that in free mode inputs/outputs may be used for training; opt-out is available in the console.",
+        "private_repos_ok": false,
+        "source": "https://help.mistral.ai/en/articles/347617-do-you-use-my-user-data-to-train-your-artificial-intelligence-models"
+      }
+    },
+    "cerebras": {
+      "name": "Cerebras",
+      "category": "one_time_credit",
+      "free_quota": "$5 trial credit for new accounts (30 days)",
+      "quota_reset": "Credit expires 30 days after grant",
+      "access_requirements": "Account plus verified payment method",
+      "signup_url": "https://cloud.cerebras.ai",
+      "privacy": {
+        "posture": "clear_no_training",
+        "note": "Cerebras privacy policy: inputs and outputs of inference services are not retained.",
+        "private_repos_ok": true,
+        "source": "https://www.cerebras.ai/privacy-policy"
+      }
+    },
+    "github-models": {
+      "name": "GitHub Models",
+      "category": "recurring_free",
+      "free_quota": "Low/high tier request limits; per-request token caps",
+      "quota_reset": "Daily",
+      "access_requirements": "GitHub account and PAT",
+      "signup_url": "https://github.com/settings/tokens",
+      "privacy": {
+        "posture": "clear_no_training_with_caveat",
+        "note": "GitHub Generative AI Services Terms state inputs/outputs are not used for training unless instructed. GitHub Models availability must be re-verified; upstream reports retirement.",
+        "private_repos_ok": true,
+        "source": "https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features"
+      }
+    },
+    "nvidia-nim": {
+      "name": "NVIDIA NIM",
+      "category": "one_time_credit",
+      "free_quota": "Free API credits (finite, recharged only on request/promo)",
+      "quota_reset": "Not a recharging free tier",
+      "access_requirements": "NVIDIA account with API key",
+      "signup_url": "https://build.nvidia.com",
+      "privacy": {
+        "posture": "unclear_conflicting",
+        "note": "NVIDIA API terms describe collection of user content to improve products and services; other summaries claim no training. Treated as unclear.",
+        "private_repos_ok": false,
+        "source": "https://www.nvidia.com/en-us/about-nvidia/privacy-policy/"
+      }
+    },
+    "cohere": {
+      "name": "Cohere",
+      "category": "recurring_free",
+      "free_quota": "Trial key: 1,000 requests/month, 20 req/min, non-commercial",
+      "quota_reset": "Monthly",
+      "access_requirements": "Account, trial API key",
+      "signup_url": "https://dashboard.cohere.com/api-keys",
+      "privacy": {
+        "posture": "unclear",
+        "note": "Trial terms restrict use to non-commercial evaluation; training/retention terms were not verified for private code.",
+        "private_repos_ok": false,
+        "source": "https://cohere.com/privacy"
+      }
+    },
+    "huggingface": {
+      "name": "Hugging Face Inference",
+      "category": "recurring_free",
+      "free_quota": "300 calls/hour per token on the free inference tier",
+      "quota_reset": "Rolling hourly",
+      "access_requirements": "HF account and fine-grained token",
+      "signup_url": "https://huggingface.co/settings/tokens",
+      "privacy": {
+        "posture": "clear_no_training_with_caveat",
+        "note": "Hugging Face documents that request bodies and responses are not stored for training when routing through HF, with short-lived debug logs. Third-party inference partners may differ.",
+        "private_repos_ok": true,
+        "source": "https://huggingface.co/docs/inference-providers/security"
+      }
+    },
+    "modelscope": {
+      "name": "ModelScope",
+      "category": "recurring_free",
+      "free_quota": "500 requests/day per model, 2,000/day total",
+      "quota_reset": "Daily",
+      "access_requirements": "Account with phone verification, API key",
+      "signup_url": "https://modelscope.cn",
+      "privacy": {
+        "posture": "unclear",
+        "note": "No reviewed statement on training use of API inputs/outputs for private code.",
+        "private_repos_ok": false
+      }
+    },
+    "hetzner-inference": {
+      "name": "Hetzner Inference API",
+      "category": "limited_time",
+      "free_quota": "10 requests and 4M input / 100K output tokens per 60s per key",
+      "quota_reset": "Rolling 60 seconds",
+      "access_requirements": "Hetzner account, API key",
+      "signup_url": "https://console.hetzner.cloud",
+      "experimental_or_limited": true,
+      "privacy": {
+        "posture": "unclear",
+        "note": "Experimental service, free only while no billing exists; it may become paid. Data terms not separately reviewed.",
+        "private_repos_ok": false
+      }
+    },
+    "llm7": {
+      "name": "LLM7.io",
+      "category": "limited_time",
+      "free_quota": "1 req/s, 60/min, 250/hour, 100K tokens/24h (may be reduced without notice)",
+      "quota_reset": "Rolling windows / daily",
+      "access_requirements": "Free token from the dashboard",
+      "signup_url": "https://dash.llm7.io",
+      "experimental_or_limited": true,
+      "privacy": {
+        "posture": "unclear",
+        "note": "Small community gateway; no reviewed training/retention statement.",
+        "private_repos_ok": false
+      }
+    },
+    "api-airforce": {
+      "name": "Api.Airforce",
+      "category": "limited_time",
+      "free_quota": "Free plan: 1 request/min, 1,000 requests/day",
+      "quota_reset": "Daily",
+      "access_requirements": "Account and API key",
+      "signup_url": "https://api.airforce",
+      "experimental_or_limited": true,
+      "privacy": {
+        "posture": "unclear",
+        "note": "Aggregator of unclear provenance; treat as untrusted for any non-public content.",
+        "private_repos_ok": false
+      }
+    },
+    "zai": {
+      "name": "Z.AI (GLM)",
+      "category": "recurring_free",
+      "free_quota": "Flash models free, ~1,000 req/day",
+      "quota_reset": "Daily",
+      "access_requirements": "Account and API key",
+      "signup_url": "https://z.ai",
+      "privacy": {
+        "posture": "unclear",
+        "note": "Only Flash models are free; terms not reviewed for private code.",
+        "private_repos_ok": false
+      }
+    },
+    "pollinations": {
+      "name": "Pollinations.ai",
+      "category": "limited_time",
+      "free_quota": "Pollen earned in the dashboard; anonymous access removed",
+      "quota_reset": "N/A",
+      "access_requirements": "Account, API key; usage paid from earned Pollen",
+      "signup_url": "https://pollinations.ai",
+      "experimental_or_limited": true,
+      "privacy": {
+        "posture": "unclear",
+        "note": "Not a recharging free tier in practice; left disabled.",
+        "private_repos_ok": false
+      }
+    },
+    "cloudflare-workers-ai": {
+      "name": "Cloudflare Workers AI",
+      "category": "recurring_free",
+      "free_quota": "10,000 neurons/day free allocation",
+      "quota_reset": "Daily (UTC)",
+      "access_requirements": "Cloudflare account ID and API token",
+      "signup_url": "https://dash.cloudflare.com",
+      "privacy": {
+        "posture": "unclear",
+        "note": "Beyond the free allocation usage is billed; configure account ID explicitly.",
+        "private_repos_ok": false
+      }
+    },
+    "ollama-cloud": {
+      "name": "Ollama Cloud",
+      "category": "recurring_free",
+      "free_quota": "Starter usage credits (monthly allowance plus weekly limit)",
+      "quota_reset": "Monthly from sign-up date; weekly rolling",
+      "access_requirements": "Ollama account and API key",
+      "signup_url": "https://ollama.com/settings/keys",
+      "privacy": {
+        "posture": "unclear",
+        "note": "Free plan covers starter models only.",
+        "private_repos_ok": false
+      }
+    },
+    "ollama-local": {
+      "name": "Local Ollama",
+      "category": "recurring_free",
+      "free_quota": "Self-hosted, no quota",
+      "quota_reset": "N/A",
+      "access_requirements": "Local Ollama instance; no API key required",
+      "signup_url": "https://ollama.com/download",
+      "privacy": {
+        "posture": "local_only",
+        "note": "Inference stays on hardware you control.",
+        "private_repos_ok": true
+      }
+    },
+    "lm-studio": {
+      "name": "LM Studio",
+      "category": "recurring_free",
+      "free_quota": "Self-hosted, no quota",
+      "quota_reset": "N/A",
+      "access_requirements": "Local LM Studio server",
+      "signup_url": "https://lmstudio.ai",
+      "privacy": {
+        "posture": "local_only",
+        "note": "Inference stays on hardware you control.",
+        "private_repos_ok": true
+      }
+    }
+  }
+}

@@ -1,0 +1,47 @@
+{
+ "schema": 1,
+ "id": "bentoml",
+ "name": "BentoML",
+ "category": "local_runtime",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://www.bentoml.com/",
+ "catalog_url": "https://free-llm.com/provider/bentoml",
+ "base_url": "http://localhost:3000",
+ "openai_compatible": false,
+ "auth": "none/local",
+ "free_tier": {
+  "catalog_status": "trial_credits",
+  "catalog_category": null,
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "Depends on the compute you deploy",
+  "daily_limit": "Free trial on sign-up, then pay-per-use",
+  "credits": null,
+  "models_count": 0,
+  "sample_models": []
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "",
+  "http_status": null,
+  "result": "skipped"
+ },
+ "validation": {
+  "status": "catalog_only",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: skipped.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

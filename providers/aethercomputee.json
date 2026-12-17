@@ -1,0 +1,54 @@
+{
+ "schema": 1,
+ "id": "aethercomputee",
+ "name": "AetherComputee",
+ "category": "api_provider",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://aethercomputee.com/",
+ "catalog_url": "https://free-llm.com/provider/aethercomputee",
+ "base_url": "https://api.aethercomputee.com/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "truly_free",
+  "catalog_category": "renewable",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "30 RPM, 20-30 concurrent requests",
+  "daily_limit": "5M tokens per day (claimed manually in the console); claude-fable-5.2 limited to 20 requests/day",
+  "credits": null,
+  "models_count": 5,
+  "sample_models": [
+   "deepseek-v4.1-flash",
+   "glm-5.3-flash",
+   "mimo-2.6-flash",
+   "gpt-6-luna",
+   "claude-fable-5.2"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://api.aethercomputee.com/v1/models",
+  "http_status": 200,
+  "latency_s": 0.6,
+  "result": "reachable_public_models"
+ },
+ "validation": {
+  "status": "catalog_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: reachable_public_models.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

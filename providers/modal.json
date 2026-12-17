@@ -1,0 +1,53 @@
+{
+ "schema": 1,
+ "id": "modal",
+ "name": "Modal",
+ "category": "api_provider",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://modal.com/",
+ "catalog_url": "https://free-llm.com/provider/modal",
+ "base_url": null,
+ "openai_compatible": false,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "truly_free",
+  "catalog_category": "renewable",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "No per-token quota; Starter allows up to 10 concurrent GPUs",
+  "daily_limit": "See provider",
+  "credits": null,
+  "models_count": 5,
+  "sample_models": [
+   "openai/gpt-oss-120b",
+   "Qwen/Qwen3.6-27B",
+   "google/gemma-4-26B-A4B-it",
+   "Qwen/Qwen3.5-9B",
+   "Qwen/Qwen3.5-4B"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "",
+  "http_status": null,
+  "result": "skipped"
+ },
+ "validation": {
+  "status": "catalog_only",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: skipped.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

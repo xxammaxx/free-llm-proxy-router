@@ -1,0 +1,54 @@
+{
+ "schema": 1,
+ "id": "groq-cloud",
+ "name": "Groq",
+ "category": "api_provider",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://console.groq.com/",
+ "catalog_url": "https://free-llm.com/provider/groq-cloud",
+ "base_url": "https://api.groq.com/openai/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "truly_free",
+  "catalog_category": "permanent",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "30 RPM; 8K TPM on most chat models (varies by model)",
+  "daily_limit": "1,000 requests/day and 200K tokens/day on gpt-oss / Qwen (varies by model)",
+  "credits": null,
+  "models_count": 6,
+  "sample_models": [
+   "openai/gpt-oss-120b",
+   "qwen/qwen3.8-27b",
+   "whisper-large-v3",
+   "whisper-large-v3-turbo",
+   "openai/gpt-oss-20b",
+   "openai/gpt-oss-safeguard-20b"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://api.groq.com/openai/v1/models",
+  "http_status": 401,
+  "latency_s": 0.28,
+  "result": "reachable_auth_required"
+ },
+ "validation": {
+  "status": "deep_validated_docs_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": "https://console.groq.com/docs/rate-limits",
+  "notes": "Official free tier per model, no credit card; handover 2026-12-06 records clear no-training privacy posture. ToS for commercial use not legally reviewed yet. /models returns 401 without key (endpoint reachable).",
+  "free_verified": true,
+  "trains_on_inputs": "no",
+  "tos_commercial_use": "unknown",
+  "tos_automated_use": "allowed"
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)"
+  ]
+ }
+}

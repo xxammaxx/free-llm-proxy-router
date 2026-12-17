@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-17",
+  "prepared_by_session": "01a28482-52e0-74dd-b141-8c95367b6860",
+  "project": {
+    "name": "free-llm-proxy-router",
+    "upstream": "https://github.com/kaiser-data/free-llm-proxy-router",
+    "fork": "https://github.com/xxammaxx/free-llm-proxy-router",
+    "local_path": "/home/xxammaxx/Schreibtisch/Entwiklungsumgebung/free-llm-proxy-router",
+    "checkout_main_commit": "312bdd9e16399ec8b5b5c247d77668a4a41c3b54",
+    "latest_release": "v0.1.18",
+    "handover_branch": "handover/2026-12-17-project-discovery"
+  },
+  "deployment": {
+    "proxmox_host": "192.168.1.136",
+    "lxc_vmid": 101,
+    "lxc_name": "free-llm-router",
+    "lxc_ip": "192.168.1.20",
+    "installed_version": "0.1.13",
+    "endpoints": [
+      "http://192.168.1.20:8080/v1",
+      "http://192.168.1.20:8090/v1",
+      "http://192.168.1.20:8080/health"
+    ],
+    "token_location": "QtPass docvault/proxmox/free-llm-proxy-router-proxy-token; /root/.flr_token (LXC 101) — not copied"
+  },
+  "artifacts": {
+    "research_2026_12_06": "docs/handover/2026-12-17/research/free-providers.json",
+    "upstream_analysis": "docs/handover/2026-12-17/research/upstream.json",
+    "deployment_handoff": "docs/handover/2026-12-17/reports/handoff.md",
+    "deploy_scripts": "docs/handover/2026-12-17/deploy/",
+    "appblueprint_analysis": "docs/handover/2026-12-17/appblueprint.json"
+  },
+  "deep_research_106_providers_found_locally": false,
+  "open_user_actions": [
+    "QtPass/DocVault entsperren und Provider-API-Keys in /etc/free-llm-proxy-router/proxy.env hinterlegen (groq, gemini, openrouter, modelscope, hetzner-inference)",
+    "Referenzmodell GPT-5.6 Luna exakt identifizieren (blockiert Modellfreigaben bis geklärt)"
+  ],
+  "new_agent_session": {
+    "name": "free-llm-router",
+    "session_id": "01a2848d-9821-7120-86a4-55ce2c87da25",
+    "active_session_id": "a759633a7cd7",
+    "cwd": "/home/xxammaxx/Schreibtisch/Entwiklungsumgebung/free-llm-proxy-router",
+    "created_with": "rlm.create_session(prompt=<vollständiger Auftrag>, cwd=<Projektpfad>)",
+    "prompt_verified_exact": true
+  }
+}

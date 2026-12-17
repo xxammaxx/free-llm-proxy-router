@@ -1,0 +1,52 @@
+{
+ "schema": 1,
+ "id": "volcengine-ark",
+ "name": "Volcengine Ark (ByteDance Doubao)",
+ "category": "api_provider",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://www.volcengine.com/product/ark",
+ "catalog_url": "https://free-llm.com/provider/volcengine-ark",
+ "base_url": "https://ark.cn-beijing.volces.com/api/v3",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "trial_credits",
+  "catalog_category": "trial_credit",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "Up to 500 RPM and 1M TPM for the listed models (not guaranteed)",
+  "daily_limit": "See provider",
+  "credits": null,
+  "models_count": 3,
+  "sample_models": [
+   "doubao-seed-2-1-pro-260915",
+   "doubao-seed-2-1-turbo-260628",
+   "doubao-seed-evolving"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://ark.cn-beijing.volces.com/api/v3/models",
+  "http_status": 401,
+  "latency_s": 2.66,
+  "result": "reachable_auth_required"
+ },
+ "validation": {
+  "status": "catalog_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: reachable_auth_required.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

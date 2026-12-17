@@ -1,0 +1,611 @@
+{
+  "provider_architecture": {
+    "summary": "AppBlueprint has one thin OpenAI-compatible provider adapter. There is no SDK, provider registry, or multi-vendor routing layer in the app. All model calls go through GatewayProvider, which implements the ChatProvider interface and uses fetch against a local omp auth-gateway. The gateway fronts the omp credential broker; the browser/CLI only holds a gateway bearer token.",
+    "interface": "ChatProvider in src/ai/types.ts: id, listModels(), chat(ChatRequest). GatewayProvider is the only production implementation; tests and scripts use small fake providers.",
+    "implementation": {
+      "class": "GatewayProvider",
+      "file": "src/ai/gateway.ts",
+      "provider_id": "omp-auth-gateway",
+      "transport": "fetch",
+      "base_url_handling": "GatewayConfig.baseUrl; trailing slashes removed in url(path); paths appended as /v1/models and /v1/chat/completions",
+      "default_base_url": "http://127.0.0.1:4000 (Settings UI default and README)",
+      "auth_header": "authorization: Bearer <gateway token>",
+      "session_model": "src/ui/session.ts stores provider, baseUrl, modelIds, routing in a module-level variable; the token is not persisted"
+    },
+    "error_model": {
+      "class": "ProviderError",
+      "kinds": [
+        "auth",
+        "quota",
+        "network",
+        "http",
+        "malformed",
+        "unavailable"
+      ],
+      "status_mapping": "401/403 -> auth; 402/429 -> quota; >=500 -> network; other non-OK -> http; missing message content -> malformed",
+      "retry_policy": "Default retries=1. Retries only kind=network (HTTP 5xx or fetch exception) with sleep 300ms * (attempt+1). Does not retry auth, quota, or generic http. DOMException AbortError is propagated."
+    },
+    "usage_and_cost": {
+      "request": "ChatRequest: model, messages, optional maxTokens, temperature, json, signal",
+      "response": "ChatResponse: text, model, finishReason?, usage{promptTokens, completionTokens, totalTokens, reported}, costUsd, costEstimated, sources (always empty in GatewayProvider)",
+      "cost": "estimateCostUsd in src/ai/budget.ts uses DEFAULT_PRICES or UNKNOWN_PRICE ($2/$10 per 1M tokens); cost is local estimate; reported usage only affects accounting, not the price table",
+      "budget": "guardedCall in src/ai/router.ts performs assertBudget before the call and chargeBudget after it"
+    },
+    "not_present": [
+      "No OpenAI/Anthropic/Google SDK dependency in package.json",
+      "No provider registry or provider selection UI",
+      "No streaming request or SSE consumption",
+      "No tool/function calling, embeddings, or image input",
+      "No retry/fallback to a second provider"
+    ]
+  },
+  "api_client": {
+    "summary": "A single thin fetch client for two OpenAI-compatible endpoints. All model traffic is non-streaming JSON.",
+    "endpoints": [
+      {
+        "name": "list models",
+        "method": "GET",
+        "path": "/v1/models",
+        "function": "GatewayProvider.listModels",
+        "file": "src/ai/gateway.ts",
+        "headers": "authorization: Bearer <token>",
+        "response_shape": "{\"data\":[{\"id\":\"...\"}]}",
+        "notes": "Only id is read. Non-string or empty ids are dropped. App connect() and several CLI scripts call this before generation; a failure prevents session setup."
+      },
+      {
+        "name": "chat completions",
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "function": "GatewayProvider.chat",
+        "file": "src/ai/gateway.ts",
+        "request_shape": "OpenAI-compatible: {model, messages:[{role,content}], max_tokens?, temperature?, response_format?:{type:'json_object'}}; no stream, no tools, no n, no stop, no top_p",
+        "response_shape": "choices[0].message.content (string, required); choices[0].finish_reason; usage.prompt_tokens; usage.completion_tokens; model",
+        "notes": "AbortSignal is passed through in fetch options. No client timeout is set. No streaming field is ever sent."
+      }
+    ],
+    "call_layers": [
+      {
+        "name": "GatewayProvider",
+        "file": "src/ai/gateway.ts",
+        "role": "HTTP transport, auth header, retry, response parsing, cost estimate"
+      },
+      {
+        "name": "guardedCall",
+        "file": "src/ai/router.ts",
+        "role": "Selects model by task from Routing, checks/charges budget, calls provider"
+      },
+      {
+        "name": "action functions",
+        "file": "src/ai/actions.ts",
+        "role": "Build prompts, call guardedCall, validate JSON with Zod, perform one bounded repair call on schema/JSON failure"
+      },
+      {
+        "name": "runGenerationLoop",
+        "file": "src/ai/generation-loop.ts",
+        "role": "Multi-turn source generation over chat completions"
+      },
+      {
+        "name": "requestCorrection",
+        "file": "src/ai/correction.ts",
+        "role": "Strict JSON correction call via guardedCall with response_format json_object"
+      }
+    ],
+    "json_mode": "request.json=true maps to response_format:{type:'json_object'}. parseModelJson in src/ai/actions.ts also tolerates Markdown fences and prose around JSON for planning/research calls; correction request is strict JSON.",
+    "streaming": "Not implemented. The client always awaits response.json(). Any router that defaults to SSE or chunked streaming will break this client unless it still returns one JSON object.",
+    "retry_and_abort": "One retry by default for 5xx/network, 300ms/600ms backoff. AbortSignal is supported but generation callers do not currently pass one."
+  },
+  "model_allowlist": {
+    "summary": "There is no enforced allowlist. The app has a default task-to-model routing table and a local price table; the runtime model list comes from GET /v1/models. The UI can route a task to any model reported by the gateway. No code path verifies that the selected routing model is in modelIds before calling it.",
+    "default_routing": {
+      "constant": "DEFAULT_ROUTING",
+      "file": "src/ai/router.ts",
+      "task_keys": [
+        "analysis",
+        "wizard",
+        "quality",
+        "research"
+      ],
+      "values": {
+        "analysis": "deepseek/deepseek-v4-flash",
+        "wizard": "deepseek/deepseek-v4-flash",
+        "quality": "deepseek/deepseek-v4-flash",
+        "research": "deepseek/deepseek-v4-flash"
+      },
+      "note": "README says the default model is deepseek/deepseek-flash, but the code default is deepseek/deepseek-v4-flash. Both ids have prices in DEFAULT_PRICES."
+    },
+    "runtime_model_list": {
+      "source": "GatewayProvider.listModels -> GET /v1/models",
+      "session_field": "AiSession.modelIds",
+      "ui": "src/ui/screens/Settings.tsx builds each task select from the current routing value plus availableModels()",
+      "helper": "hasModel(model) exists in src/ui/session.ts but is not used anywhere in the repo"
+    },
+    "price_table": {
+      "constant": "DEFAULT_PRICES",
+      "file": "src/ai/budget.ts",
+      "known_models": [
+        "deepseek/deepseek-flash",
+        "deepseek/deepseek-v4-flash",
+        "deepseek/deepseek-v4-pro"
+      ],
+      "unknown_model_fallback": "UNKNOWN_PRICE = input $2 / output $10 per 1M tokens"
+    },
+    "cli": "Scripts import DEFAULT_ROUTING and use routing.research for generation (or the whole routing table for planning). There is no --model CLI flag and no environment variable for model selection.",
+    "enforcement": "None. guardedCall sends routing[task] directly; it does not check session.modelIds or the price table. The Settings select is a UI convenience, not an allowlist."
+  },
+  "credential_broker": {
+    "summary": "Provider keys never enter AppBlueprint. The app talks to a local omp auth-gateway, which is backed by the omp auth-broker. The browser holds only the gateway bearer token in memory; CLI scripts read the gateway URL and token from environment variables.",
+    "browser": {
+      "config": "GatewayConfig {baseUrl, token} in src/ai/gateway.ts",
+      "session": "src/ui/session.ts module-level session variable; token is not written to localStorage, IndexedDB, cookies, logs, or backups",
+      "ui": "src/ui/screens/Settings.tsx takes Gateway-URL and Gateway-Token (password input), calls connect(baseUrl, token), and offers disconnect()",
+      "default_url": "http://127.0.0.1:4000"
+    },
+    "gateway_broker": {
+      "commands": [
+        "BTOK=$(omp auth-broker token)",
+        "omp auth-broker serve --bind=127.0.0.1:41000",
+        "OMP_AUTH_BROKER_URL=http://127.0.0.1:41000 OMP_AUTH_BROKER_TOKEN=$BTOK omp auth-gateway serve --bind=127.0.0.1:4000",
+        "omp auth-gateway token"
+      ],
+      "token_files": [
+        "~/.omp/auth-broker.token (mode 0600, per docs/RESEARCH.md)",
+        "~/.omp/auth-gateway.token (mode 0600, per docs/RESEARCH.md)"
+      ],
+      "trust_boundary": "Gateway must stay on loopback. CSP connect-src allows only self and 127.0.0.1/localhost; browser calls the gateway directly over CORS."
+    },
+    "cli": {
+      "environment_variables": [
+        "ABP_GATEWAY_URL",
+        "ABP_GATEWAY_TOKEN"
+      ],
+      "files": [
+        "scripts/feldexa-20-plan.ts",
+        "scripts/feldexa-20-generate.ts",
+        "scripts/feldexa-generate.ts",
+        "scripts/golden.ts",
+        "scripts/golden2.ts",
+        "scripts/reference-check.ts"
+      ],
+      "config_file": "None. Tokens are passed via environment; .env is gitignored."
+    },
+    "secret_guards": {
+      "functions": [
+        "findSecret",
+        "assertNoSecrets"
+      ],
+      "file": "src/state/schema.ts",
+      "behavior": "Best-effort detection of sk-, GitHub, AWS, Hugging Face, Slack, npm, GitLab, Google API key, and Bearer shapes. saveProject calls assertNoSecrets; Import refuses to persist a record containing a secret shape; backups use the same project guards.",
+      "limits": "Pattern-based guard, not proof; docs/SECURITY.md says an unusual token format can slip through"
+    },
+    "not_present": [
+      "No OS keychain / credential-store integration in the app",
+      "No provider API key input in the UI",
+      "No OAuth flow",
+      "No backend credential service implemented in this repository"
+    ]
+  },
+  "generation_loop": {
+    "summary": "AppBlueprint does not generate code locally. It compiles a master prompt, asks an external model to emit the appblueprint/1 protocol, deterministically parses the files, and produces standalone reconstruction scripts. There are two generation modes: manual (copy prompt, external chat, paste responses) and API (src/ai/generation-loop.ts). Only the API mode is an in-repo generation loop; the UI uses the manual mode.",
+    "canonical_loop": {
+      "function": "runGenerationLoop",
+      "file": "src/ai/generation-loop.ts",
+      "options": {
+        "provider": "ChatProvider",
+        "model": "string, fixed for the whole loop",
+        "maxTokens": "number, required",
+        "initialMessages": "ChatMessage[] (usually system master prompt + start user message)",
+        "maxTurns": "default 70",
+        "maxRetries": "default 3",
+        "parse": "default parseProject",
+        "onTurn": "callback with turn, text, response, parsed",
+        "onState": "callback with turn/status/chunks/files/nextChunk/retries/cut",
+        "onHistory": "callback with trim/retry/complete history"
+      },
+      "iteration": [
+        "Call provider.chat({model, messages, maxTokens, temperature:0.2}).",
+        "candidate = raw + response.text (newline-separated after the first turn).",
+        "parse(candidate).",
+        "If complete: return raw, parsed, turns, history.",
+        "If incomplete: accept the candidate as raw, update lastGoodRaw/lastGoodParsed and nextChunk=max(nextChunk, parsed.chunks+1), reset retries, and send initialMessages + assistant response + user buildContinuation(parsed, nextChunk).",
+        "If invalid: call recoverToLastCompleteFile(candidate, parsed). If it keeps more complete files than before, accept the recovered prefix, add a trim history entry, and send a repair continuation. Otherwise increment retries; if retries > maxRetries, return the last accepted raw; otherwise resend a repair continuation from lastGoodParsed (or a full restart instruction when there is no good state)."
+      ],
+      "result": "GenerationLoopResult {raw, parsed, turns, history}",
+      "transport_recovery": "recoverToLastCompleteFile in src/ai/generation-recovery.ts cuts after the last complete FILE_END, CHUNK_END, or MANIFEST header, closes an open chunk, re-parses the prefix, and keeps the longest valid prefix. It never accepts a partial file or guesses content."
+    },
+    "callers": [
+      {
+        "file": "scripts/feldexa-20-generate.ts",
+        "role": "Main API generation harness. Reads plan.json and master-prompt.md, builds initialMessages, calls runGenerationLoop with model=session.routing.research, maxTokens=ABP_MAX_OUTPUT_TOKENS (default 64,000), maxTurns=70, maxRetries=ABP_MAX_TRANSPORT_RETRIES (default 3), then validates, optionally corrects, generates Python/shell scripts and reconstructs."
+      },
+      {
+        "file": "scripts/feldexa-generate.ts",
+        "role": "Older custom multi-turn loop with its own generation-state.json, trimToLastCompleteChunk, premature PROJECT_END handling, and per-turn messages. Not the canonical runGenerationLoop."
+      },
+      {
+        "file": "scripts/golden.ts and scripts/golden2.ts",
+        "role": "Golden-run harnesses with custom multi-turn loops and their own trim logic."
+      }
+    ],
+    "manual_mode": "src/ui/screens/Prompt.tsx compiles and copies the master prompt; the user pastes it into an external model, answers WEITER, and pastes responses into src/ui/screens/Import.tsx. The app never calls /v1/chat/completions for source generation from the UI.",
+    "correction_loop": "src/ai/correction.ts can ask for a CORRECTION chunk as strict JSON and merge it into the raw protocol output before the original PROJECT_END. It is opt-in: scripts gate it behind ABP_ALLOW_CORRECTIONS=1; the Import UI exposes a manual paste and an explicit AI correction button."
+  },
+  "context_management": {
+    "summary": "There is no rolling conversation history and no token-window manager. The generation loop rebuilds a compact request each turn from the fixed system prompt, the latest model response, and a deterministic continuation summary. The master prompt itself is compiled whole. docs/DECISIONS.md marks A15 (incremental context windows) as partial.",
+    "generation_context": {
+      "builder": "buildContinuation in src/ai/generation-context.ts",
+      "contents": [
+        "WEITER (next chunk N) instruction",
+        "optional repair instruction after a malformed response",
+        "manifest authority and complete-file rules",
+        "accepted file list",
+        "manifest paths still missing",
+        "interfaceSummary of accepted source files"
+      ],
+      "interface_summary": "interfaceSummary extracts declaration-like lines (class/interface/function/def/export/etc.) only, max 9,000 characters, max 30 signatures per file; it does not copy bodies.",
+      "message_window": "On incomplete, messages = initialMessages + assistant response + user continuation. On invalid retry, messages = initialMessages + repair continuation from lastGoodParsed. Full prior turns are not resent.",
+      "raw_accumulation": "The raw protocol text accumulates across turns; that accumulated text is what gets parsed, not the chat history."
+    },
+    "research_context": {
+      "file": "src/ai/router.ts",
+      "limits": "MAX_CONTEXT_CHARS=14,000; MAX_DOC_CHARS=4,000; top 5 search results; optionally read top 2; citations filtered to returned URLs",
+      "prompt_integration": "Master prompt includes at most 6 non-stale research notes, each answer truncated to 700 chars, plus source URLs; technology verification notes are rendered separately."
+    },
+    "prompt_compilation": {
+      "file": "src/prompt/compiler.ts",
+      "behavior": "compileMasterPrompt renders the entire project state, planned structure, technology config, requirements, modules, design, security/test contracts, generation order, and the immutable PROTOCOL_CORE. No token counting or truncation of the master prompt.",
+      "recovery_prompt": "compileRecoveryPrompt renders already received chunks and paths for real context loss."
+    },
+    "limitations": [
+      "No token counting against the model context window",
+      "No summarization or sliding window",
+      "Accepted-file path list can grow with the project; only the interface summary is capped",
+      "A15 incremental context windows are explicitly not implemented per docs/DECISIONS.md"
+    ]
+  },
+  "appblueprint2_protocol": {
+    "found": false,
+    "summary": "No reference to an 'appblueprint/2' protocol exists in the repository, its docs, tests, scripts, fixtures, or git history. The only protocol is appblueprint/1. The parser rejects every other protocol id.",
+    "search_evidence": [
+      "grep -RIn 'appblueprint/[0-9]' over tracked files found only appblueprint/1 references.",
+      "git log --all -S'appblueprint/2' returned no commits.",
+      "docs/PROTOCOL.md says the identifier is appblueprint/1 and is FROZEN; any incompatible change requires a new version string and a migration note, but no such version exists here.",
+      "src/core/protocol/markers.ts defines PROTOCOL_ID='appblueprint/1'.",
+      "src/core/protocol/parse.ts rejects any other header with diagnostic code 'protocol-version' and message Unsupported protocol ... (expected appblueprint/1).",
+      "tests/unit/protocol.test.ts explicitly rejects appblueprint/999 with protocol-version."
+    ],
+    "what_a_2_would_have_to_change": "Unknown; there is no specification or implementation. A router integration must emit appblueprint/1. Emitting appblueprint/2, or changing the PROJECT header protocol field, makes the import invalid and blocks export.",
+    "current_protocol_1_expectations": {
+      "identifier": "appblueprint/1",
+      "markers": [
+        "PROJECT",
+        "MANIFEST",
+        "CHUNK_START",
+        "FILE_START",
+        "FILE_END",
+        "CHUNK_END",
+        "CONTINUE",
+        "CHECKPOINT",
+        "CORRECTION",
+        "PROJECT_END"
+      ],
+      "envelope": "PROJECT JSON, MANIFEST JSON, numbered CHUNK_START/CHUNK_END blocks, FILE_START/FILE_END fragments, optional CONTINUE/CHECKPOINT/CORRECTION, final PROJECT_END",
+      "manifest": "Authoritative complete file list with path, parts, encoding (utf8/base64), mode (644/755); path charset A-Za-z0-9._-+/@=",
+      "chunks": "Strictly increasing ids starting at 1; part/total integers; all parts required for completeness",
+      "completion": "PROJECT_END with {chunks,files}; missing parts or missing PROJECT_END => incomplete; structural errors => invalid",
+      "source": "src/core/protocol/spec.ts, src/core/protocol/markers.ts, docs/PROTOCOL.md"
+    },
+    "integration_implication": "If the free-LLM router currently exposes or expects an appblueprint/2 contract, that contract is not present in this repository and cannot be validated here. The router must preserve the appblueprint/1 wire format or AppBlueprint needs a new parser/version first."
+  },
+  "weiter_mechanism": {
+    "summary": "WEITER is a human-facing continuation token for the manual external-chat workflow, not an API command. The master prompt tells the external model that the user will answer only WEITER between chunks. In the API generation loop, AppBlueprint synthesizes the equivalent continuation message itself.",
+    "manual_flow": {
+      "prompt_text": "compileMasterPrompt says: 'The user will only ever answer WEITER during generation.'",
+      "protocol_rule": "PROTOCOL_CORE rule 7: the model ends each response with CONTINUE {\"next\":N} or PROJECT_END; rule at the end says 'If the user writes WEITER, continue with the next chunk id and nothing else.'",
+      "ui": "src/ui/screens/Prompt.tsx banner: always send only WEITER to the external model; the protocol core is immutable.",
+      "responses": "The external model emits a chunk and either CONTINUE (more files remain) or PROJECT_END (all manifest files emitted).",
+      "import": "src/ui/screens/Import.tsx parses pasted raw output. complete means all manifest parts and PROJECT_END are present; incomplete means more chunks are needed; invalid means protocol/structural errors. Export is blocked unless complete/integrity passes.",
+      "resume": "The user pastes the accumulated response(s) again. The UI does not automatically append a new chunk to the previous import; the current import record is replaced in the editor. docs/VALIDATION.md and docs/FINAL_REPORT.md list resumable incremental import as open issue #20.",
+      "recovery": "src/ui/screens/Prompt.tsx renders compileRecoveryPrompt for real context loss: it lists received chunks and paths and asks for the next CHUNK_START only."
+    },
+    "api_flow": {
+      "function": "buildContinuation",
+      "file": "src/ai/generation-context.ts",
+      "text": "Starts with 'WEITER (next chunk N). Emit all remaining complete files ...' and includes accepted files, missing manifest paths, interface summary, and optional repair instruction.",
+      "loop": "runGenerationLoop sends this as the next user message; no human WEITER is involved. On malformed output it can send a repair continuation instead.",
+      "premature_end": "scripts/feldexa-generate.ts has explicit premature PROJECT_END detection and discards the marker; runGenerationLoop relies on recoverToLastCompleteFile and the invalid/retry path to keep accepted files."
+    },
+    "related_markers": {
+      "CONTINUE": "{\"next\":N}; means the model will send chunk N next; the user answers WEITER.",
+      "CHECKPOINT": "Optional diagnostic-only {chunks,files}; never changes reconstruction.",
+      "PROJECT_END": "{\"chunks\":N,\"files\":N}; required for complete import."
+    }
+  },
+  "session_binding": {
+    "found": false,
+    "summary": "There is no first-class 'Generation Session Binding' abstraction in the repository. No provider session id, conversation id, model-pinning record, or per-generation model metadata is persisted. The closest mechanisms are the in-memory AiSession object, the per-call task routing table, the fixed model passed to runGenerationLoop, and the script-level generation-state.json.",
+    "closest_mechanisms": [
+      {
+        "name": "AiSession",
+        "file": "src/ui/session.ts",
+        "fields": [
+          "provider",
+          "baseUrl",
+          "modelIds",
+          "routing"
+        ],
+        "binding": "Module-level singleton created by connect(baseUrl, token). It binds the UI to one gateway, one reported model list, and a routing table. It is memory-only and is lost on reload; disconnect() clears it."
+      },
+      {
+        "name": "guardedCall task routing",
+        "file": "src/ai/router.ts",
+        "binding": "Each call selects model = routing[task] at call time. Tasks are analysis/wizard/quality/research. There is no session id; the provider is stateless per HTTP request."
+      },
+      {
+        "name": "runGenerationLoop model option",
+        "file": "src/ai/generation-loop.ts",
+        "binding": "The loop receives one model string and uses it for every turn. Callers pass session.routing.research (scripts/feldexa-20-generate.ts) or DEFAULT_ROUTING.research (scripts/feldexa-generate.ts)."
+      },
+      {
+        "name": "script generation state",
+        "file": "scripts/feldexa-generate.ts",
+        "binding": "generation-state.json stores messages, raw, lastChunk, lastFileCount, turn, costUsd, calls. It does not store model, baseUrl, provider, or a session id, so resuming depends on the same external routing/default."
+      },
+      {
+        "name": "ImportRecord",
+        "file": "src/state/schema.ts",
+        "binding": "ImportRecord stores raw output, status, fileCount, chunks, files/hashes, diagnostics, kind, parentId, correctionPrompt, correctionResponse. It has no model/provider/baseUrl field, so an imported project is not bound to the model that generated it."
+      }
+    ],
+    "gaps": [
+      "No provider-side session or conversation id is used; every request is stateless.",
+      "No model pinning at the router boundary: the model string is sent, but the app cannot tell whether the router substituted another model except by reading response.model.",
+      "No persisted binding between a generation run, its model, its gateway, and its imported files.",
+      "Model list and token are lost on browser reload; the project and imports persist in IndexedDB.",
+      "ValidationReview stores provider id, ResearchNote stores provider for research, but generation/import records do not."
+    ],
+    "router_implication": "A router integration should add used-model metadata to responses and, if durable binding is required, AppBlueprint needs new fields on generation state/ImportRecord (model, base URL/provider, router route) rather than relying on the current memory-only session."
+  },
+  "cli_ui_entrypoints": {
+    "ui": {
+      "app_entry": "src/main.tsx mounts <App/> from src/ui/App.tsx",
+      "tabs": [
+        "Plan",
+        "Design",
+        "Qualität",
+        "Prompt",
+        "Import",
+        "Export",
+        "Einstellungen"
+      ],
+      "generation_trigger": "None. The UI has no 'generate code' button and does not call runGenerationLoop or /v1/chat/completions for source generation.",
+      "ai_calls": [
+        "Plan screen: analyzeIdea, nextQuestions, planStructure, verifyTechnology, runResearchCycle",
+        "Quality screen: improveModules / improveModule",
+        "Import screen: requestCorrection (optional AI correction)",
+        "Export screen: reviewRequirements (optional AI review)"
+      ],
+      "manual_generation": [
+        "Prompt screen: compileMasterPrompt, copy to clipboard, save prompt versions",
+        "External model: user pastes master prompt, answers WEITER",
+        "Import screen: paste raw output, parseProject, optional correction",
+        "Export screen: generateScript / generatePythonScript / ZIP after integrity gate"
+      ],
+      "settings": "src/ui/screens/Settings.tsx: gateway URL + token, connect/disconnect, task-to-model routing, budget limits, storage status"
+    },
+    "cli": {
+      "packaged_cli": "None. There is no bin entry and no commander/yargs argument parser.",
+      "runner": "Scripts are TypeScript run via npx tsx (the script headers document this). package.json has no tsx dependency and no generation script.",
+      "environment": [
+        "ABP_GATEWAY_URL",
+        "ABP_GATEWAY_TOKEN",
+        "ABP_RUN_DIR",
+        "ABP_FELDEXA_DIR",
+        "ABP_MAX_OUTPUT_TOKENS",
+        "ABP_MAX_TRANSPORT_RETRIES",
+        "ABP_ALLOW_CORRECTIONS",
+        "ABP_GOLDEN_DIR"
+      ],
+      "entry_scripts": [
+        {
+          "path": "scripts/feldexa-plan.ts",
+          "role": "Planning pipeline: analysis, research, wizard, module scoring, structure, technology, prompt"
+        },
+        {
+          "path": "scripts/feldexa-20-plan.ts",
+          "role": "Planning pipeline with usage metering and API-generation prompt"
+        },
+        {
+          "path": "scripts/feldexa-20-generate.ts",
+          "role": "Canonical API generation: runGenerationLoop, validation, optional correction, script export, reconstruction"
+        },
+        {
+          "path": "scripts/feldexa-generate.ts",
+          "role": "Older custom multi-turn generation loop with generation-state.json"
+        },
+        {
+          "path": "scripts/feldexa-20-repair.ts",
+          "role": "Build-failure repair loop using correction protocol"
+        },
+        {
+          "path": "scripts/feldexa-finalize.ts",
+          "role": "Final export from a reconstructed directory"
+        },
+        {
+          "path": "scripts/golden.ts",
+          "role": "Golden Test 01 full workflow"
+        },
+        {
+          "path": "scripts/golden2.ts",
+          "role": "Golden Test 02 (TileShift) full workflow"
+        },
+        {
+          "path": "scripts/reference-check.ts",
+          "role": "Reference prompt, parse/execute check, live provider/research probe"
+        },
+        {
+          "path": "scripts/usage-meter.ts",
+          "role": "MeteredProvider wrapper for per-call usage records"
+        }
+      ],
+      "package_scripts": {
+        "dev": "vite",
+        "build": "tsc --noEmit && vite build",
+        "preview": "vite preview",
+        "typecheck": "tsc --noEmit",
+        "test": "vitest run",
+        "test:e2e": "playwright test",
+        "verify": "npm run typecheck && npm run test",
+        "research:mcp": "node scripts/research-mcp-server.mjs"
+      }
+    },
+    "e2e_evidence": [
+      "e2e/app.spec.ts: plan → prompt → import → export, persistence, blocked incomplete export, correction flow",
+      "e2e/golden.spec.ts: real responses imported, resume after incomplete, Python download + execution, live research",
+      "e2e/cli-project.spec.ts: CLI project skips design section"
+    ]
+  },
+  "router_integration_requirements": {
+    "summary": "A router can replace the omp auth-gateway only if it preserves the small OpenAI-compatible surface this client actually uses. The app is a thin, non-streaming JSON client with exact-model requests, bearer auth, a models list at startup, and status-based error classes.",
+    "must_provide": {
+      "base_url": {
+        "requirement": "Configurable HTTP(S) base URL with /v1/models and /v1/chat/completions appended. The client strips trailing slashes.",
+        "current_default": "http://127.0.0.1:4000",
+        "deployment_constraint": "Built-app CSP allows connect-src 'self' plus 127.0.0.1/localhost only. A non-loopback router requires a deliberate CSP change. CORS must allow the app origin, Authorization header, POST/OPTIONS."
+      },
+      "models_endpoint": {
+        "requirement": "GET /v1/models returning {\"data\":[{\"id\":\"...\"}]}",
+        "usage": "Called by connect() and several CLI scripts before any chat. A failure prevents session setup. Only id is consumed; context length/max-output metadata is ignored."
+      },
+      "chat_completions": {
+        "requirement": "POST /v1/chat/completions with OpenAI-compatible JSON and a single JSON response (no SSE/chunked stream).",
+        "request": "model, messages[{role:'system'|'user'|'assistant',content:string}], max_tokens, temperature, optional response_format:{type:'json_object'}",
+        "response": "choices[0].message.content must be a string; choices[0].finish_reason optional; usage.prompt_tokens/completion_tokens optional; model optional but strongly recommended",
+        "json_mode": "response_format json_object is used for planning, quality, research synthesis, and correction. It must be supported or safely ignored; correction itself expects strict JSON content."
+      },
+      "auth": {
+        "requirement": "Authorization: Bearer <gateway token> on every model request",
+        "client_behavior": "Token is memory-only in the browser and env-only in CLI; the router must not require cookies, OAuth, or provider API keys from the client.",
+        "status_handling": "401/403 -> auth (no retry); 402/429 -> quota (no retry); other 4xx -> http (no retry); 5xx/network -> retryable network kind"
+      },
+      "model_pinning": {
+        "requirement": "Honor the exact model string sent by the client; do not silently substitute or fall back to another model.",
+        "client_behavior": "DEFAULT_ROUTING sends deepseek/deepseek-v4-flash for all tasks; generation loop fixes one model for all turns. UI can route each task to any model reported by /v1/models. No client-side allowlist enforcement.",
+        "fallback_policy": "If the router must fall back, it should be explicit/configurable and must report the actual model in response.model; otherwise budget, reproducibility, and protocol expectations become misleading."
+      },
+      "used_model_metadata": {
+        "requirement": "Return the actual model id in choices/model (top-level response.model is what the client reads as ChatResponse.model), plus finish_reason and usage when available.",
+        "usage_meter": "scripts/usage-meter.ts records response.model, prompt/completion/total tokens, reported flag, cost, finishReason per call.",
+        "missing_metadata_impact": "If model is absent, ChatProvider falls back to request.model; if usage is absent, token counts are zero and cost is marked estimated."
+      },
+      "error_classification": {
+        "requirement": "Preserve HTTP status and a short error message. The client maps status to ProviderError kinds; it does not parse a vendor-specific error schema.",
+        "client_kinds": [
+          "auth",
+          "quota",
+          "network",
+          "http",
+          "malformed",
+          "unavailable"
+        ],
+        "message_handling": "Non-OK response text is truncated to 300 chars in the error message. A missing choices[0].message.content becomes malformed."
+      },
+      "streaming": {
+        "requirement": "Non-streaming only for current compatibility. The client never sets stream=true and always awaits response.json().",
+        "note": "A router may support streaming for other clients, but AppBlueprint needs a non-streaming JSON path."
+      },
+      "capacity_and_timeouts": {
+        "requirement": "Accept long prompts and large max_tokens; avoid low server timeouts.",
+        "observed": "CLI generation requests up to 64,000 output tokens by default (ABP_MAX_OUTPUT_TOKENS); docs record a gateway probe accepting 393,216 and a 59,000-token completion. Generation calls can run for minutes.",
+        "client_timeout": "None. Only AbortSignal pass-through exists; generation callers do not set one."
+      },
+      "model_ids_and_cost": {
+        "requirement": "Expose stable model ids that match AppBlueprint's price table, or accept that unknown models use the conservative $2/$10 per 1M fallback.",
+        "known_ids": [
+          "deepseek/deepseek-flash",
+          "deepseek/deepseek-v4-flash",
+          "deepseek/deepseek-v4-pro"
+        ],
+        "budget_behavior": "assertBudget uses a caller-supplied estimate; chargeBudget uses local estimateCostUsd. Reported usage does not override the local price table."
+      },
+      "session_affinity": {
+        "requirement": "None required. Requests are stateless and carry the full message list each time; no cookies, session ids, or conversation ids are used.",
+        "note": "If the router uses affinity for caching, it must be transparent and must not change the returned model without metadata."
+      },
+      "not_required": [
+        "tools/function calling",
+        "embeddings",
+        "image/audio input",
+        "provider-side grounding",
+        "SSE streaming",
+        "model metadata fields beyond id"
+      ]
+    },
+    "compatibility_risks": [
+      "A streaming-only router breaks the client.",
+      "A router that rejects response_format json_object breaks planning/quality/research/correction, though some parsing has a prose/fence fallback.",
+      "A router that silently picks a different model makes generation non-reproducible and may invalidate budget/cost assumptions.",
+      "A router that does not implement GET /v1/models prevents UI connect() and several CLI scripts from starting.",
+      "A non-loopback base URL requires a CSP change in vite.config.ts; otherwise the browser blocks the request.",
+      "A router with a short timeout or low max_tokens will cause truncated generation; AppBlueprint can recover complete files but cannot recover content the router never emitted.",
+      "Missing usage numbers make cost estimates, not reported costs; budgets may be conservative but inaccurate."
+    ]
+  },
+  "sources": [
+    "README.md",
+    "package.json",
+    "vite.config.ts",
+    "src/main.tsx",
+    "src/ui/App.tsx",
+    "src/ui/session.ts",
+    "src/ui/screens/Settings.tsx",
+    "src/ui/screens/Plan.tsx",
+    "src/ui/screens/Prompt.tsx",
+    "src/ui/screens/Import.tsx",
+    "src/ui/screens/Export.tsx",
+    "src/ui/screens/Quality.tsx",
+    "src/ai/gateway.ts",
+    "src/ai/types.ts",
+    "src/ai/router.ts",
+    "src/ai/budget.ts",
+    "src/ai/actions.ts",
+    "src/ai/generation-loop.ts",
+    "src/ai/generation-context.ts",
+    "src/ai/generation-recovery.ts",
+    "src/ai/correction.ts",
+    "src/ai/research-loop.ts",
+    "src/ai/research-mcp.ts",
+    "src/prompt/compiler.ts",
+    "src/core/protocol/spec.ts",
+    "src/core/protocol/markers.ts",
+    "src/core/protocol/parse.ts",
+    "src/core/protocol/types.ts",
+    "src/state/schema.ts",
+    "src/state/store.ts",
+    "scripts/feldexa-plan.ts",
+    "scripts/feldexa-20-plan.ts",
+    "scripts/feldexa-20-generate.ts",
+    "scripts/feldexa-generate.ts",
+    "scripts/feldexa-20-repair.ts",
+    "scripts/feldexa-finalize.ts",
+    "scripts/golden.ts",
+    "scripts/golden2.ts",
+    "scripts/reference-check.ts",
+    "scripts/usage-meter.ts",
+    "docs/PROTOCOL.md",
+    "docs/SECURITY.md",
+    "docs/DECISIONS.md",
+    "docs/VALIDATION.md",
+    "docs/RESEARCH.md",
+    "docs/RESEARCH_MCP.md",
+    "docs/TECHNOLOGY_CONFIGURATION.md",
+    "docs/FINAL_REPORT.md",
+    "tests/unit/ai.test.ts",
+    "tests/unit/generation-loop.test.ts",
+    "tests/unit/generation-context.test.ts",
+    "tests/unit/generation-recovery.test.ts",
+    "tests/unit/protocol.test.ts",
+    "e2e/app.spec.ts",
+    "e2e/golden.spec.ts",
+    "e2e/cli-project.spec.ts"
+  ]
+}

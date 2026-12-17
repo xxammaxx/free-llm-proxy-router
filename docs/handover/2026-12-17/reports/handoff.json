@@ -1,0 +1,175 @@
+{
+  "generated_at": "2026-12-06T11:56:02.517021+00:00",
+  "task": "Free LLM Proxy Router auf Proxmox bereitstellen und für AppBlueprint qualifizieren",
+  "container": {
+    "vmid": 101,
+    "name": "free-llm-router",
+    "ip": "192.168.1.20",
+    "cidr": "192.168.1.20/24",
+    "host": "pve (192.168.1.136, Proxmox VE 8.4.19)",
+    "ostype": "debian",
+    "debian_version": "13 (trixie)",
+    "unprivileged": true,
+    "cores": 1,
+    "memory_mb": 512,
+    "disk_gb": 4,
+    "swap_mb": 256,
+    "onboot": true,
+    "bridge": "vmbr0"
+  },
+  "installed_version": {
+    "package": "free-llm-proxy-router",
+    "version": "0.1.13",
+    "previous": "0.1.6",
+    "install_method": "dpkg -i (checksum-verified .deb from GitHub release)",
+    "git_commit": "n/a (binary package, no git in container)",
+    "upstream": "https://github.com/kaiser-data/free-llm-proxy-router",
+    "upgrade_note": "0.1.6->0.1.13 via dpkg -i; no postinst/config migration; only breaking change is v0.1.11 non-loopback auth requirement (already satisfied)"
+  },
+  "endpoints": {
+    "main_base_url": "http://192.168.1.20:8080/v1",
+    "main_health": "http://192.168.1.20:8080/health",
+    "private_base_url": "http://192.168.1.20:8090/v1",
+    "models": "GET {base}/v1/models",
+    "chat_completions": "POST {base}/v1/chat/completions"
+  },
+  "auth": {
+    "method": "HTTP Bearer token (Authorization: Bearer <token>) on EVERY endpoint incl /health and /v1/models",
+    "token_location": "config.yaml proxy.auth_token (0640 root:free-llm) + QtPass docvault/proxmox/free-llm-router-proxy-token",
+    "token_never_in_this_doc": true
+  },
+  "services": [
+    {
+      "unit": "free-llm-proxy.service",
+      "port": 8080,
+      "desc": "main router, all free providers",
+      "enabled": true
+    },
+    {
+      "unit": "free-llm-proxy-private.service",
+      "port": 8090,
+      "desc": "privacy profile (no-training providers only, currently all need keys)",
+      "enabled": true
+    },
+    {
+      "unit": "free-llm-catalog.timer",
+      "schedule": "daily 04:30 (Persistent=true)",
+      "desc": "auto catalog refresh",
+      "enabled": true
+    }
+  ],
+  "network": "nftables restricts 8080/8090 to 127.0.0.0/8, 192.168.1.0/24, 100.64.0.0/10 (loopback, LAN, Tailscale)",
+  "providers": {
+    "keyless_working": [
+      {
+        "id": "kilo-gateway",
+        "base": "https://api.kilo.ai/api/gateway",
+        "free_models_via_api": [
+          "kilo-auto/free",
+          "recursive/flint-v1.1",
+          "reflection/beam-contributor",
+          "scaledown/toolcall",
+          "stealth/glyph-cluster"
+        ],
+        "limits": "200 req/hour per IP on free models (anonymous)",
+        "verified": "chat 200, usage.cost=0, content OK"
+      },
+      {
+        "id": "ovh-ai",
+        "base": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+        "free_models_via_api": [
+          "Olala-v1.0-mini-7A1B",
+          "Olala-v1.0-summarise",
+          "Olala-v1.0-translate"
+        ],
+        "limits": "anonymous ~1-2 req then 429 retry-after ~25 days (x-ratelimit-limit-year:1); effectively one-shot",
+        "verified": "chat 200 (2 requests), then exhausted"
+      }
+    ],
+    "key_gated_no_keys_yet": [
+      "openrouter",
+      "groq",
+      "gemini",
+      "modelscope",
+      "hetzner-inference"
+    ],
+    "disabled": [
+      "mistral",
+      "cerebras",
+      "github-models",
+      "nvidia-nim",
+      "cohere",
+      "huggingface",
+      "zai",
+      "llm7",
+      "pollinations",
+      "routeway",
+      "requesty",
+      "onomeo",
+      "siliconflow",
+      "nous-portal",
+      "api-airforce",
+      "cloudflare-workers-ai",
+      "ollama-cloud",
+      "aion-labs",
+      "token-harbor",
+      "iteracompute",
+      "bazaarlink",
+      "vercel-ai-gateway",
+      "lm-studio",
+      "llama-cpp",
+      "jan",
+      "gpt4all",
+      "koboldcpp",
+      "llamafile",
+      "text-generation-webui",
+      "ollama-local"
+    ]
+  },
+  "zero_cost_mode": {
+    "free_detection": "discovery.free_detect_field=pricing.prompt, free_detect_value=0 for mixed providers (ovh-ai, kilo-gateway) so only zero-priced models enter catalog",
+    "paid_fallback": "none (max_attempts=5, retry_on_429/5xx only, no credit-tier provider enabled)",
+    "fail_closed": "503 + Retry-After + X-Proxy-Exhausted=true when all providers exhausted; non-catalog/paid models not routable",
+    "note": "tier_type=credit providers remain routable in principle (ranked last by economical strategy) — all are disabled here"
+  },
+  "api_features": {
+    "openai_compatible": true,
+    "models_endpoint": true,
+    "chat_completions": true,
+    "streaming": "supported (SSE, text/event-stream, [DONE])",
+    "non_streaming": "supported (JSON)",
+    "conversation_history": "full messages[] array passed through",
+    "used_model": "response body 'model' field + X-Used-Model header (during fallback)",
+    "error_classification": "status-based (401/403 auth, 402/429 quota, 5xx network) + JSON error body {code,message,type}",
+    "reasoning": "reasoning chunks passed through (Gemini thought signatures round-trip v0.1.11+)"
+  },
+  "appblueprint_compatibility": {
+    "protocol": "appblueprint/1 (NOT appblueprint/2 — repo PROTOCOL_ID='appblueprint/1', frozen)",
+    "client": "GatewayProvider src/ai/gateway.ts, non-streaming fetch, bearer token, reads GET /v1/models + POST /v1/chat/completions, reads model/usage/finish_reason",
+    "model_pinning": "client sends exact model id; router direct-routes provider/model ids; during a run the client fixes one model string",
+    "constraint": "built app CSP allows connect-src self + 127.0.0.1/localhost only; LAN router (192.168.1.20) needs a deliberate CSP change or a loopback proxy; CORS must allow app origin + Authorization header",
+    "resume": "WEITER is a manual external-chat continuation; the API loop (runGenerationLoop) synthesizes the continuation message; router just needs stable multi-turn chat"
+  },
+  "recommended_models_for_project_generation": [
+    "google-ai-studio/gemini-4-hydrogen (1M ctx) — needs GEMINI_API_KEY",
+    "modelscope/Qwen/Qwen3.8-27B (262K ctx, coding) — needs MODELSCOPE_API_KEY",
+    "modelscope/deepseek-ai/DeepSeek-V4.1-Flash (1M ctx) — needs MODELSCOPE_API_KEY",
+    "modelscope/zai-org/GLM-5.2, Qwen/Qwen4-35B-A3B — needs MODELSCOPE_API_KEY",
+    "zai/glm-4.7-flash (200K ctx, no-real-name) — needs ZAI_API_KEY",
+    "groq/openai/gpt-oss-120b, groq/qwen/qwen3.8-27b — needs GROQ_API_KEY"
+  ],
+  "blocked": {
+    "credential_restoration": "Provider API keys (Groq/Gemini/OpenRouter/ModelScope/Hetzner) are in the DocVault Secret Store (GPG, passphrase-protected, gpg-agent cache-ttl=0 => no non-interactive unlock). Restore procedure: unlock QtPass, read keys from docvault/infra (or owner), write to /etc/free-llm-proxy-router/proxy.env (KEY=value), restart services, run free-llm-scan update. Cannot be automated by this agent.",
+    "appblueprint_integration": "Delegated to the AppBlueprint maintainer (this task only prepares the router + writes the integration issue). CSP/CORS change is in AppBlueprint scope."
+  },
+  "tests": {
+    "health": "PASS (200 with token, 401 without)",
+    "models": "PASS (200, 108 Einträge = 17 Aliase + 91 freie Modelle; Katalog: 102 Einträge)",
+    "chat_keyless_kilo": "PASS (200, content PONG/OK, model reported)",
+    "chat_keyless_ovh": "PASS then exhausted (2 req, 429 retry-after 25 days)",
+    "streaming": "PASS (SSE [DONE])",
+    "failover_exhaustion": "PASS (flr-fallback-test.sh 11/11: 429->200 failover, X-Used-Model, cooldown, 503+Retry-After+X-Proxy-Exhausted)",
+    "restart_autostart": "PASS (pct reboot 101 -> services active, health 200, onboot=1)",
+    "upgrade": "PASS (dpkg 0.1.6->0.1.13, checksum OK, services running)"
+  }
+}

@@ -1,0 +1,54 @@
+{
+ "schema": 1,
+ "id": "jina-ai",
+ "name": "Jina AI (Embeddings / Reader API)",
+ "category": "api_provider",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://jina.ai/embeddings/",
+ "catalog_url": "https://free-llm.com/provider/jina-ai",
+ "base_url": "https://api.jina.ai/v1/embeddings",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "trial_credits",
+  "catalog_category": "trial_credit",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "Free key: 100 RPM, 100K TPM (embeddings); IP limit 10,000 req/60s",
+  "daily_limit": "Token-based",
+  "credits": "Free tokens on an auto-generated key (amount not stated on page)",
+  "models_count": 5,
+  "sample_models": [
+   "jina-embeddings-v5-text-small",
+   "jina-embeddings-v5-text-nano",
+   "jina-embeddings-v5-omni-small",
+   "jina-embeddings-v3",
+   "jina-colbert-v2"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://api.jina.ai/v1/embeddings/models",
+  "http_status": 404,
+  "latency_s": 0.3,
+  "result": "not_found"
+ },
+ "validation": {
+  "status": "catalog_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: not_found.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

@@ -36,6 +36,43 @@ type ProviderConfig struct {
 
 	// PreferredVolumeModel is used by StrategyVolume to pick highest-RPD model.
 	PreferredVolumeModel string `mapstructure:"preferred_volume_model"`
+
+	// Zero-cost and terms-of-service policy. The router treats unset values as
+	// "not verified" and blocks the provider in zero-cost mode until a human or
+	// an automated validation step sets them with evidence.
+	//
+	//   billing_mode: free_api | free_keyless | local | credit | paid | unknown
+	//   tos_automated_use / tos_commercial_use: allowed | restricted | unknown
+	//   trains_on_inputs: yes | no | unknown
+	BillingMode           string           `mapstructure:"billing_mode"`
+	ZeroCostVerified      bool             `mapstructure:"zero_cost_verified"`
+	RequiresPaymentMethod bool             `mapstructure:"requires_payment_method"`
+	AutoTopUp             bool             `mapstructure:"auto_topup"`
+	TOSAutomatedUse       string           `mapstructure:"tos_automated_use"`
+	TOSCommercialUse      string           `mapstructure:"tos_commercial_use"`
+	TrainsOnInputs        string           `mapstructure:"trains_on_inputs"`
+	DataRetention         string           `mapstructure:"data_retention"`
+	ValidationSource      string           `mapstructure:"validation_source"`
+	ValidationDate        string           `mapstructure:"validation_date"`
+	FreeLimits            FreeLimitsConfig `mapstructure:"free_limits"`
+}
+
+// FreeLimitsConfig documents and enforces a provider's free-tier quotas.
+// Zero values mean "unknown / not enforced".
+type FreeLimitsConfig struct {
+	RequestsPerMinute int   `mapstructure:"requests_per_minute"`
+	RequestsPerDay    int   `mapstructure:"requests_per_day"`
+	TokensPerDay      int64 `mapstructure:"tokens_per_day"`
+	// ResetUTCHour is the UTC hour at which daily quotas reset (0 = midnight).
+	ResetUTCHour int `mapstructure:"reset_utc_hour"`
+	// ResetInterval is "daily" (default), "weekly", or "monthly".
+	ResetInterval string `mapstructure:"reset_interval"`
+	// MaxOutputTokens is a conservative output cap used for token-budget
+	// reservation when a request does not set max_tokens. 0 = use proxy default.
+	MaxOutputTokens int `mapstructure:"max_output_tokens"`
+	// QuotaScope is "provider" (account-wide limit) or "model" (per-model
+	// limit). Empty defaults to "provider", the conservative choice.
+	QuotaScope string `mapstructure:"quota_scope"`
 }
 
 // NativeFeatures lists provider-native request capabilities.

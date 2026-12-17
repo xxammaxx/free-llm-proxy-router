@@ -1,0 +1,53 @@
+{
+ "schema": 1,
+ "id": "axforge",
+ "name": "AxForge",
+ "category": "api_provider",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://axforge.ai/",
+ "catalog_url": "https://free-llm.com/provider/axforge",
+ "base_url": "https://api.axforge.ai/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "truly_free",
+  "catalog_category": "renewable",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "120 calls/minute per key for each kind of call; 1 concurrent call on free accounts",
+  "daily_limit": "See provider",
+  "credits": null,
+  "models_count": 4,
+  "sample_models": [
+   "qwen3.8-27b",
+   "qwen3.8-flash-next",
+   "glm-5.3-flash",
+   "mimo-v2.6-flash"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://api.axforge.ai/v1/models",
+  "http_status": 401,
+  "latency_s": 0.26,
+  "result": "reachable_auth_required"
+ },
+ "validation": {
+  "status": "catalog_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: reachable_auth_required.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

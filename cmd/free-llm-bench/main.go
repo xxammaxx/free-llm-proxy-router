@@ -34,6 +34,8 @@ func main() {
 	root.Flags().BoolVar(&outputJSON, "json", false, "output results as JSON")
 	root.Flags().StringVarP(&outputFile, "output", "o", "", "write results to file (default: stdout)")
 
+	root.AddCommand(qualityCommand())
+
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

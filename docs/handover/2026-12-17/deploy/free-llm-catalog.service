@@ -1,0 +1,21 @@
+[Unit]
+Description=Daily refresh of the free LLM model catalog
+Documentation=https://github.com/kaiser-data/free-llm-proxy-router
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=free-llm
+Group=free-llm
+WorkingDirectory=/var/lib/free-llm-proxy-router
+Environment=HOME=/var/lib/free-llm-proxy-router
+Environment=LANG=C.UTF-8
+EnvironmentFile=-/etc/free-llm-proxy-router/proxy.env
+ExecStart=/usr/local/bin/flr-catalog-refresh.sh
+TimeoutStartSec=15min
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/free-llm-proxy-router

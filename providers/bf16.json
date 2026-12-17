@@ -1,0 +1,55 @@
+{
+ "schema": 1,
+ "id": "bf16",
+ "name": "BF16",
+ "category": "api_provider",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://bf16.ai/",
+ "catalog_url": "https://free-llm.com/provider/bf16",
+ "base_url": "https://api.bf16.ai/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "trial_credits",
+  "catalog_category": "trial_credit",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "180 requests/minute, 3 concurrent requests",
+  "daily_limit": "See provider",
+  "credits": null,
+  "models_count": 7,
+  "sample_models": [
+   "deepseek/deepseek-v4.1-flash-uncensored",
+   "deepseek/deepseek-v4.1-flash-uncensored-fast",
+   "bf16/deepseek-v4.1-flash-1017-exl3-2.5bpw",
+   "zai-org/glm-5.3-flash-uncensored",
+   "zai-org/glm-5.3-uncensored",
+   "moonshotai/kimi-k3.1-pro-uncensored"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://api.bf16.ai/v1/models",
+  "http_status": 200,
+  "latency_s": 0.82,
+  "result": "reachable_public_models"
+ },
+ "validation": {
+  "status": "catalog_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: reachable_public_models.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

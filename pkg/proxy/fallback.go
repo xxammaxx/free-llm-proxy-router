@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kaiser-data/free-llm-proxy-router/pkg/approval"
 	"github.com/kaiser-data/free-llm-proxy-router/pkg/catalog"
 	"github.com/kaiser-data/free-llm-proxy-router/pkg/config"
 	"github.com/kaiser-data/free-llm-proxy-router/pkg/ratelimit"
@@ -54,6 +55,11 @@ type FallbackChain struct {
 	Signatures *thoughtSignatureCache
 	// ErrorLog records failed upstream calls (proxy.error_log). Nil is off.
 	ErrorLog *errorLog
+	// Gate enforces the zero-cost and model-approval policy. Nil disables
+	// gating (used by library tests and explicitly opted-out configs).
+	Gate *Gate
+	// Trace collects provenance for this request. Nil is allowed.
+	Trace *Trace
 }
 
 // Request is the parsed incoming chat-completions request.
@@ -134,6 +140,33 @@ func (fc *FallbackChain) execute(ctx context.Context, req Request) (*Response, e
 	if freeEntries == nil {
 		freeEntries = fc.Catalog.FreeEntries()
 	}
+	// Hard policy filter: only approved, zero-cost candidates reach the
+	// strategy, so ranking cannot pick a blocked model.
+	if fc.strictPolicy() && len(freeEntries) > 0 {
+		allowed := make([]catalog.CatalogEntry, 0, len(freeEntries))
+		now := time.Now()
+		var dominant approval.Status
+		var dominantReason string
+		blocked := 0
+		for _, e := range freeEntries {
+			v := fc.Gate.CheckEntry(fc.providerConfig(e.ProviderID), e, now)
+			if v.Allowed {
+				allowed = append(allowed, e)
+				continue
+			}
+			blocked++
+			if statusRank(v.Status) > statusRank(dominant) {
+				dominant, dominantReason = v.Status, v.Reason
+			}
+			if fc.Trace != nil {
+				fc.Trace.AddBlocked(e.ProviderID, e.ModelID, v.Status, v.Reason)
+			}
+		}
+		if len(allowed) == 0 {
+			return nil, &GateBlockedError{Candidates: len(freeEntries), Blocked: blocked, Status: dominant, Reason: dominantReason}
+		}
+		freeEntries = allowed
+	}
 	stratReq := strategy.Request{
 		Messages:              req.Messages,
 		EstimatedPromptTokens: estimateTokens(req.Messages),
@@ -209,7 +242,7 @@ func (fc *FallbackChain) execute(ctx context.Context, req Request) (*Response, e
 		}
 		modelID := r.ModelID
 		body := (map[string]any)(nil)
-		if r.ProviderID == "openrouter" {
+		if r.ProviderID == "openrouter" && !fc.strictPolicy() {
 			if openRouterTried {
 				continue
 			}
@@ -265,7 +298,7 @@ func (fc *FallbackChain) execute(ctx context.Context, req Request) (*Response, e
 	//
 	// The filters judge it like any model. It has no context window or
 	// supported_parameters, so it runs only where the filters keep unknowns.
-	if fc.findProvider("openrouter") != nil && !failedProviders["openrouter"] &&
+	if !fc.strictPolicy() && fc.findProvider("openrouter") != nil && !failedProviders["openrouter"] &&
 		fc.Filters.Keeps(stratReq, openRouterFreeEntry) {
 		log.Printf("fallback: trying openrouter/free ultimate fallback")
 		body := OpenRouterFreeRouterRequest(fc.buildBody("openrouter", req.Raw, "openrouter/free"))
@@ -341,6 +374,12 @@ type attemptResult struct {
 	outcome outcome
 	calls   int   // upstream calls made (counted against max_attempts)
 	err     error // set only when ctx ended; the chain must stop
+	// blocked marks a policy (approval, zero-cost, quota) rejection; no
+	// upstream call was made.
+	blocked     bool
+	blockStatus approval.Status
+	blockReason string
+	resetAt     time.Time
 }
 
 // cooldownKey is the rate-limit cooldown key for one model on one key slot.
@@ -359,7 +398,71 @@ func cooldownKey(providerID, modelID string, slot, numKeys int) string {
 //
 // A 429 cools down only the key slot that hit it, so the same model is tried
 // again right away on the next free key slot.
-func (fc *FallbackChain) attempt(ctx context.Context, providerID, modelID string, body map[string]any, estTokens int) attemptResult {
+// attempt is the policy-enforcing entry point for every upstream call:
+// approval/zero-cost check, quota reservation, optional approved inference
+// overrides, then the cooldown/key-slot loop in attemptUpstream. It also
+// records model switches and outcomes in the request trace.
+func (fc *FallbackChain) attempt(ctx context.Context, providerID, modelID string, body map[string]any, estTokens int) (result attemptResult) {
+	if fc.Trace != nil {
+		fc.Trace.BeginAttempt(providerID, modelID)
+		defer func() {
+			fc.Trace.EndAttempt(providerID, modelID, outcomeName(result.outcome), attemptReason(result), responseStatus(result.resp))
+		}()
+	}
+	if fc.Gate == nil {
+		result = fc.attemptUpstream(ctx, providerID, modelID, body, estTokens)
+		fc.markTraceSuccess(result, providerID, modelID)
+		return result
+	}
+	providerCfgAll := fc.providerConfig(providerID)
+	entry := fc.catalogEntry(providerID, modelID)
+	verdict := fc.Gate.CheckEntry(providerCfgAll, entry, time.Now())
+	if !verdict.Allowed {
+		if fc.Trace != nil {
+			fc.Trace.AddBlocked(providerID, modelID, verdict.Status, verdict.Reason)
+		}
+		out := outSkipModel
+		if verdict.Status == approval.StatusProviderUnavailable {
+			out = outSkipProvider
+		}
+		return attemptResult{outcome: out, blocked: true, blockStatus: verdict.Status, blockReason: verdict.Reason}
+	}
+	applyApprovalOverrides(body, verdict.Record)
+
+	var limits config.FreeLimitsConfig
+	var reserved int64
+	if fc.Gate.Quota != nil && providerCfgAll != nil {
+		limits = providerCfgAll.FreeLimits
+		total := int64(estTokens) + estimateOutputTokens(body, limits)
+		res := fc.Gate.Quota.Reserve(providerID, modelID, limits, total, time.Now())
+		if !res.Allowed {
+			if fc.Gate.Approval != nil && !res.ResetAt.IsZero() {
+				_ = fc.Gate.Approval.MarkQuotaExhausted(providerID, modelID, res.ResetAt, res.Reason)
+			}
+			if fc.Trace != nil {
+				fc.Trace.AddBlocked(providerID, modelID, approval.StatusQuotaExhausted, res.Reason)
+			}
+			return attemptResult{outcome: outSkipModel, blocked: true, blockStatus: approval.StatusQuotaExhausted, blockReason: res.Reason, resetAt: res.ResetAt}
+		}
+		reserved = res.ReservedTokens
+	}
+	result = fc.attemptUpstream(ctx, providerID, modelID, body, estTokens)
+	if reserved > 0 {
+		if result.outcome == outSuccess && result.resp != nil {
+			fc.Gate.Quota.Settle(providerID, modelID, limits, reserved, responseUsageTokens(result.resp))
+		} else {
+			fc.Gate.Quota.Release(providerID, modelID, limits, reserved)
+		}
+	}
+	if result.outcome == outSuccess && result.blocked {
+		// defensive: cannot both be blocked and succeed
+		result.blocked = false
+	}
+	fc.markTraceSuccess(result, providerID, modelID)
+	return result
+}
+
+func (fc *FallbackChain) attemptUpstream(ctx context.Context, providerID, modelID string, body map[string]any, estTokens int) attemptResult {
 	providerCfg := fc.findProvider(providerID)
 	if providerCfg == nil {
 		return attemptResult{outcome: outSkipProvider}

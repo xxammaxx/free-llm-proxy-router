@@ -1,0 +1,55 @@
+{
+ "schema": 1,
+ "id": "grexlabs",
+ "name": "GrexLabs",
+ "category": "api_provider",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://www.grexlabs.in/",
+ "catalog_url": "https://free-llm.com/provider/grexlabs",
+ "base_url": "https://www.grexlabs.in/api/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "truly_free",
+  "catalog_category": "permanent",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "Unlimited (fair use)",
+  "daily_limit": "No daily counter",
+  "credits": null,
+  "models_count": 7,
+  "sample_models": [
+   "auto:free",
+   "nvidia/nemotron-3-ultra-550b-a55b:free",
+   "deepseek/deepseek-v4:free",
+   "moonshotai/kimi-k4:free",
+   "google/gemma-4-31b-it:free",
+   "baidu/ernie-5.5-flash-preview:free"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://www.grexlabs.in/api/v1/models",
+  "http_status": 200,
+  "latency_s": 4.4,
+  "result": "reachable_public_models"
+ },
+ "validation": {
+  "status": "catalog_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: reachable_public_models.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

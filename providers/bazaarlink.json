@@ -1,0 +1,53 @@
+{
+ "schema": 1,
+ "id": "bazaarlink",
+ "name": "BazaarLink",
+ "category": "gateway",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://bazaarlink.ai/free",
+ "catalog_url": "https://free-llm.com/provider/bazaarlink",
+ "base_url": "https://api.bazaarlink.ai/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "truly_free",
+  "catalog_category": "renewable",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "10 RPM (20 RPM with any credit), 2 concurrent requests",
+  "daily_limit": "60 weighted units/day (120 with credit), resets 00:00 UTC",
+  "credits": null,
+  "models_count": 4,
+  "sample_models": [
+   "qwen/qwen3.7-flash:free",
+   "nvidia/nemotron-3.5-lightning-free:free",
+   "deepseek/deepseek-v4-flash-0731free:free",
+   "stealth/glyph-cluster:free"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://api.bazaarlink.ai/v1/models",
+  "http_status": 200,
+  "latency_s": 1.07,
+  "result": "reachable_public_models"
+ },
+ "validation": {
+  "status": "catalog_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: reachable_public_models.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}
