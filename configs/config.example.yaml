@@ -41,6 +41,20 @@ proxy:
                        # error body), e.g. "~/.config/free-llm-proxy-router/errors.jsonl".
                        # Empty = off. Rotates to <file>.1 at 5 MB.
   strategy: "adaptive" # Default strategy: adaptive, performance, speed, volume, balanced,
+
+  # --- Zero-cost and approval gate (added 2026-12-17) ---
+  # Defaults are hard safety switches, not ranking hints. Every provider must be
+  # validated (billing, terms, privacy) and every model must pass the quality
+  # benchmark against the reference baseline before it can be routed to.
+  zero_cost: true                 # forbid paid/credit/unverified providers and paid features
+  require_model_approval: true    # only PASSED provider+model+version+inference bindings are routable
+  commercial_use: true            # treat usage as commercial; blocked if terms do not allow it
+  require_no_training: true       # block providers whose inputs may be used for training
+  approval_path: ""               # default: $XDG_CONFIG_HOME/free-llm-proxy-router/approvals.json
+  provenance_path: ""             # default: $XDG_CONFIG_HOME/free-llm-proxy-router/provenance.jsonl
+  benchmarks_dir: ""              # default: $XDG_CONFIG_HOME/free-llm-proxy-router/benchmarks
+  open_actions_path: ""           # default: $XDG_CONFIG_HOME/free-llm-proxy-router/open-actions.json
+  quota_path: ""                  # default: $XDG_CONFIG_HOME/free-llm-proxy-router/quota.json
                         # small, tiny, coding, long_context, similar, parallel, reliable, economical
 
   strategy_overrides:
@@ -202,6 +216,16 @@ providers:
     base_url: "https://openrouter.ai/api/v1"
     api_key_env: "OPENROUTER_API_KEY"
     enabled: true
+    billing_mode: "free_api"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "https://openrouter.ai/docs/faq; endpoint /models 200 checked 2026-12-17; handover policy 2026-12-06"
+    validation_date: "2026-12-17"
+    free_limits: {requests_per_day: 50, reset_utc_hour: 0, reset_interval: "daily", quota_scope: "provider"}
     priority: 1   # First: native multi-model fallback via models[] array
     timeout: "30s"
     extra_headers:
@@ -222,6 +246,15 @@ providers:
     base_url: "https://api.groq.com/openai/v1"
     api_key_env: "GROQ_API_KEY"
     enabled: true
+    billing_mode: "free_api"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "no"
+    validation_source: "https://console.groq.com/docs/rate-limits; handover provider-policy 2026-12-06; /models 401 without key checked 2026-12-17"
+    validation_date: "2026-12-17"
     priority: 2
     timeout: "15s"
     discovery:
@@ -234,6 +267,16 @@ providers:
     base_url: "https://generativelanguage.googleapis.com/v1beta/openai"
     api_key_env: "GEMINI_API_KEY"
     enabled: true
+    billing_mode: "free_api"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "yes"
+    validation_source: "https://ai.google.dev/gemini-api/terms; handover provider-policy 2026-12-06 (free tier content used to improve products)"
+    validation_date: "2026-12-17"
+    free_limits: {reset_utc_hour: 8, reset_interval: "daily", quota_scope: "provider"}
     priority: 3
     timeout: "30s"
     discovery:
@@ -246,6 +289,15 @@ providers:
     base_url: "https://api.mistral.ai/v1"
     api_key_env: "MISTRAL_API_KEY"
     enabled: true
+    billing_mode: "free_api"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "yes"
+    validation_source: "https://mistral.ai/terms; handover provider-policy 2026-12-06 (free Experiment plan, trains on inputs by default)"
+    validation_date: "2026-12-17"
     priority: 4
     timeout: "30s"
     rate_limit_notes: "Workspace-level limits. Phone verification. free-llm.com (Oct 2026): 1 req/s, 500K tokens/min, 1B tokens/month; older docs said 2 RPM. Always read Retry-After header."
@@ -255,6 +307,15 @@ providers:
     base_url: "https://api.cerebras.ai/v1"
     api_key_env: "CEREBRAS_API_KEY"
     enabled: true
+    billing_mode: "credit"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "no"
+    validation_source: "handover provider-policy 2026-12-06: $5 one-time trial credit (30 days), no clear recurring free tier"
+    validation_date: "2026-12-17"
     priority: 5
     timeout: "15s"
     # free-llm.com (Aug 2026): the no-card free tier ended. New accounts get a $5 trial credit
@@ -266,6 +327,15 @@ providers:
     base_url: "https://integrate.api.nvidia.com/v1"
     api_key_env: "NVIDIA_API_KEY"
     enabled: true
+    billing_mode: "credit"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "handover provider-policy 2026-12-06: finite trial credits; Kilo docs note NVIDIA trial endpoints log data; /models 200 checked 2026-12-17"
+    validation_date: "2026-12-17"
     priority: 8
     timeout: "30s"
     rate_limit_notes: "40 RPM. Free credits recharge monthly. Hundreds of models."
@@ -275,6 +345,16 @@ providers:
     base_url: "https://api.cohere.ai/v1"
     api_key_env: "COHERE_API_KEY"
     enabled: false
+    billing_mode: "free_api"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "restricted"
+    trains_on_inputs: "unknown"
+    validation_source: "handover provider-policy 2026-12-06: trial key 1,000 req/month, non-commercial"
+    validation_date: "2026-12-17"
+    free_limits: {requests_per_day: 33, reset_utc_hour: 0, reset_interval: "daily", quota_scope: "provider"}
     priority: 9
     timeout: "30s"
     extra_headers:
@@ -286,6 +366,15 @@ providers:
     base_url: "https://router.huggingface.co/v1"
     api_key_env: "HF_API_KEY"
     enabled: true
+    billing_mode: "free_api"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "no"
+    validation_source: "handover provider-policy 2026-12-06: 300 calls/hour free inference tier, no training with caveat"
+    validation_date: "2026-12-17"
     priority: 10
     timeout: "120s"
     rate_limit_notes: "300 calls/hour/token. 503+loading = cold start; wait then retry SAME provider."
@@ -303,6 +392,16 @@ providers:
     base_url: "https://api.z.ai/api/paas/v4"
     api_key_env: "ZAI_API_KEY"
     enabled: false
+    billing_mode: "free_api"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "handover provider-policy 2026-12-06: Flash models free ~1,000 req/day; /models 401 without key checked 2026-12-17"
+    validation_date: "2026-12-17"
+    free_limits: {requests_per_day: 1000, reset_utc_hour: 0, reset_interval: "daily", quota_scope: "provider"}
     priority: 11
     timeout: "30s"
     tier_type: "free"
@@ -314,6 +413,16 @@ providers:
     base_url: "https://api-inference.modelscope.cn/v1"
     api_key_env: "MODELSCOPE_API_KEY"
     enabled: true
+    billing_mode: "free_api"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "handover provider-policy 2026-12-06: 500 req/day per model, 2,000/day total; /models 200 checked 2026-12-17"
+    validation_date: "2026-12-17"
+    free_limits: {requests_per_day: 2000, reset_utc_hour: 0, reset_interval: "daily", quota_scope: "provider"}
     priority: 12
     timeout: "30s"
     tier_type: "free"
@@ -327,6 +436,15 @@ providers:
     base_url: "https://inference.hetzner.com/api/v1"
     api_key_env: "HETZNER_INFERENCE_API_KEY"
     enabled: true
+    billing_mode: "free_api"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "handover provider-policy 2026-12-06: limited-time free tier (10 req/60s), may end or change"
+    validation_date: "2026-12-17"
     priority: 13
     timeout: "30s"
     tier_type: "free"
@@ -340,6 +458,15 @@ providers:
     base_url: "https://api.llm7.io/v1"
     api_key_env: "LLM7_API_KEY"
     enabled: true
+    billing_mode: "free_api"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "handover provider-policy 2026-12-06: limited-time tier with limits that may be reduced without notice"
+    validation_date: "2026-12-17"
     priority: 14
     timeout: "30s"
     tier_type: "free"
@@ -355,6 +482,15 @@ providers:
     base_url: "https://text.pollinations.ai"
     api_key_env: "POLLINATIONS_API_KEY"
     enabled: false
+    billing_mode: "unknown"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "unknown"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "handover provider-policy 2026-12-06: Pollen credits earned in dashboard, anonymous access removed"
+    validation_date: "2026-12-17"
     priority: 15
     timeout: "30s"
     tier_type: "free"
@@ -365,6 +501,15 @@ providers:
     base_url: "https://api.kilo.ai/api/gateway"
     api_key_env: "KILO_API_KEY"
     enabled: false
+    billing_mode: "free_api"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "https://kilo.ai/docs/getting-started/using-kilo-for-free; https://kilo.ai/gateway; /models 200 checked 2026-12-17 (free model pricing 0); handover 2026-12-06 keyless 200 req/h per IP"
+    validation_date: "2026-12-17"
     priority: 16
     timeout: "30s"
     tier_type: "free"
@@ -381,6 +526,15 @@ providers:
     base_url: "https://api.routeway.ai/v1"
     api_key_env: "ROUTEWAY_API_KEY"
     enabled: false
+    billing_mode: "free_api"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "unknown"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "free-llm.com catalog 2026-12-17 (listed as truly_free); not independently validated"
+    validation_date: "2026-12-17"
     priority: 17
     timeout: "30s"
     tier_type: "free"
@@ -396,6 +550,15 @@ providers:
     base_url: "https://router.requesty.ai/v1"
     api_key_env: "REQUESTY_API_KEY"
     enabled: false
+    billing_mode: "free_api"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "unknown"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "free-llm.com catalog 2026-12-17 (listed as truly_free); not independently validated"
+    validation_date: "2026-12-17"
     priority: 18
     timeout: "30s"
     tier_type: "free"
@@ -412,6 +575,15 @@ providers:
     base_url: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"
     api_key_env: "OVH_AI_ENDPOINTS_ACCESS_TOKEN"
     enabled: false
+    billing_mode: "free_api"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "unknown"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "handover 2026-12-06: anonymous keyless ~1-2 requests then 25-day IP block; /models 200 checked 2026-12-17"
+    validation_date: "2026-12-17"
     priority: 20
     timeout: "30s"
     tier_type: "free"
@@ -424,6 +596,15 @@ providers:
     base_url: "https://api.siliconflow.com/v1"
     api_key_env: "SILICONFLOW_API_KEY"
     enabled: false
+    billing_mode: "free_api"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "unknown"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "free-llm.com catalog 2026-12-17 (truly_free, CN endpoint); /models 401 at .cn checked 2026-12-17"
+    validation_date: "2026-12-17"
     priority: 21
     timeout: "30s"
     tier_type: "free"
@@ -435,6 +616,15 @@ providers:
     base_url: "https://inference-api.nousresearch.com/v1"
     api_key_env: "NOUS_API_KEY"
     enabled: false
+    billing_mode: "free_api"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "unknown"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "free-llm.com catalog 2026-12-17; not independently validated"
+    validation_date: "2026-12-17"
     priority: 22
     timeout: "30s"
     tier_type: "free"
@@ -446,6 +636,15 @@ providers:
     base_url: "https://api.airforce/v1"
     api_key_env: "AIRFORCE_API_KEY"
     enabled: true
+    billing_mode: "free_api"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "unknown"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "handover provider-policy 2026-12-06: limited-time plan (1 req/min, 1,000 req/day)"
+    validation_date: "2026-12-17"
     priority: 23
     timeout: "30s"
     tier_type: "free"
@@ -462,6 +661,15 @@ providers:
     base_url: "https://api.unorouter.com/v1"
     api_key_env: "UNOROUTER_API_KEY"
     enabled: true
+    billing_mode: "free_api"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "unknown"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "free-llm.com catalog 2026-12-17; not independently validated"
+    validation_date: "2026-12-17"
     priority: 24
     # 60s: some :free upstreams (large reasoning models) answer slowly.
     timeout: "60s"
@@ -491,6 +699,15 @@ providers:
     base_url: "https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai/v1"
     api_key_env: "CLOUDFLARE_API_KEY"
     enabled: false
+    billing_mode: "credit"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "handover provider-policy 2026-12-06: 10,000 neurons/day free allocation; account_id placeholder must be configured"
+    validation_date: "2026-12-17"
     priority: 30
     timeout: "30s"
     tier_type: "credit"
@@ -502,6 +719,15 @@ providers:
     base_url: "https://ollama.com/v1"
     api_key_env: "OLLAMA_API_KEY"
     enabled: false
+    billing_mode: "credit"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "handover provider-policy 2026-12-06: starter usage credits (monthly allowance plus weekly limit)"
+    validation_date: "2026-12-17"
     priority: 31
     timeout: "60s"
     tier_type: "credit"
@@ -513,6 +739,15 @@ providers:
     base_url: "https://api.aionlabs.ai/v1"
     api_key_env: "AION_API_KEY"
     enabled: false
+    billing_mode: "credit"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "unknown"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "free-llm.com catalog 2026-12-17 (truly_free); repo config tier_type credit; unverified"
+    validation_date: "2026-12-17"
     priority: 32
     timeout: "30s"
     tier_type: "credit"
@@ -523,6 +758,15 @@ providers:
     base_url: "https://tokenharbor.ai/v1"
     api_key_env: "TOKENHARBOR_API_KEY"
     enabled: false
+    billing_mode: "credit"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "unknown"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "free-llm.com catalog 2026-12-17; unverified"
+    validation_date: "2026-12-17"
     priority: 33
     timeout: "30s"
     tier_type: "credit"
@@ -534,6 +778,15 @@ providers:
     base_url: "https://api.iteracompute.com/v1"
     api_key_env: "ITERACOMPUTE_API_KEY"
     enabled: false
+    billing_mode: "credit"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "unknown"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "free-llm.com catalog 2026-12-17; unverified"
+    validation_date: "2026-12-17"
     priority: 34
     timeout: "30s"
     tier_type: "credit"
@@ -544,6 +797,15 @@ providers:
     base_url: "https://api.bazaarlink.ai/v1"
     api_key_env: "BAZAARLINK_API_KEY"
     enabled: false
+    billing_mode: "credit"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "unknown"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "free-llm.com catalog 2026-12-17 (truly_free); repo config tier_type credit; unverified"
+    validation_date: "2026-12-17"
     priority: 35
     timeout: "30s"
     tier_type: "credit"
@@ -555,6 +817,15 @@ providers:
     base_url: "https://ai-gateway.vercel.sh/v1"
     api_key_env: "AI_GATEWAY_API_KEY"
     enabled: false
+    billing_mode: "credit"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "https://vercel.com/docs/ai-gateway; /models 200 checked 2026-12-17; gateway lists free and paid models"
+    validation_date: "2026-12-17"
     priority: 36
     timeout: "30s"
     tier_type: "credit"
@@ -572,6 +843,15 @@ providers:
     base_url: "http://localhost:1234/v1"
     api_key: "lm-studio"
     enabled: false
+    billing_mode: "local"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "allowed"
+    trains_on_inputs: "no"
+    validation_source: "local runtime, no external billing or data transfer"
+    validation_date: "2026-12-17"
     priority: 91
     timeout: "120s"
     discovery:
@@ -582,6 +862,15 @@ providers:
     base_url: "http://localhost:8081/v1"   # llama-server --port 8081
     api_key: "llama-cpp"
     enabled: false
+    billing_mode: "local"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "allowed"
+    trains_on_inputs: "no"
+    validation_source: "local runtime, no external billing or data transfer"
+    validation_date: "2026-12-17"
     priority: 92
     timeout: "120s"
     discovery:
@@ -592,6 +881,15 @@ providers:
     base_url: "http://localhost:1337/v1"
     api_key: "jan"
     enabled: false
+    billing_mode: "local"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "allowed"
+    trains_on_inputs: "no"
+    validation_source: "local runtime, no external billing or data transfer"
+    validation_date: "2026-12-17"
     priority: 93
     timeout: "120s"
     discovery:
@@ -602,6 +900,15 @@ providers:
     base_url: "http://localhost:4891/v1"
     api_key: "gpt4all"
     enabled: false
+    billing_mode: "local"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "allowed"
+    trains_on_inputs: "no"
+    validation_source: "local runtime, no external billing or data transfer"
+    validation_date: "2026-12-17"
     priority: 94
     timeout: "120s"
     discovery:
@@ -612,6 +919,15 @@ providers:
     base_url: "http://localhost:5001/v1"
     api_key: "koboldcpp"
     enabled: false
+    billing_mode: "local"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "allowed"
+    trains_on_inputs: "no"
+    validation_source: "local runtime, no external billing or data transfer"
+    validation_date: "2026-12-17"
     priority: 95
     timeout: "120s"
     discovery:
@@ -622,6 +938,15 @@ providers:
     base_url: "http://localhost:8082/v1"   # ./model.llamafile --server --port 8082
     api_key: "llamafile"
     enabled: false
+    billing_mode: "local"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "allowed"
+    trains_on_inputs: "no"
+    validation_source: "local runtime, no external billing or data transfer"
+    validation_date: "2026-12-17"
     priority: 96
     timeout: "120s"
     discovery:
@@ -632,6 +957,15 @@ providers:
     base_url: "http://localhost:5000/v1"   # start with --api
     api_key: "tgwui"
     enabled: false
+    billing_mode: "local"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "allowed"
+    trains_on_inputs: "no"
+    validation_source: "local runtime, no external billing or data transfer"
+    validation_date: "2026-12-17"
     priority: 97
     timeout: "120s"
     discovery:
@@ -642,10 +976,141 @@ providers:
     base_url: "http://localhost:11434/v1"
     api_key: "ollama"
     enabled: false
+    billing_mode: "local"
+    zero_cost_verified: true
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "allowed"
+    trains_on_inputs: "no"
+    validation_source: "local runtime, no external billing or data transfer"
+    validation_date: "2026-12-17"
     priority: 99
     timeout: "120s"
     discovery:
       all_free: true
+
+
+  # --- Candidate providers added from the 2026-12-17 research (disabled; validate before use) ---
+  - id: scaleway
+    name: "Scaleway Generative APIs"
+    base_url: "https://api.scaleway.ai/v1"
+    api_key_env: "SCALEWAY_API_KEY"
+    enabled: false
+    billing_mode: "credit"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "free-llm.com catalog 2026-12-17; /models 401 checked 2026-12-17"
+    validation_date: "2026-12-17"
+
+  - id: sambanova
+    name: "SambaNova Cloud"
+    base_url: "https://api.sambanova.ai/v1"
+    api_key_env: "SAMBANOVA_API_KEY"
+    enabled: false
+    billing_mode: "credit"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "https://api.sambanova.ai/v1/models 200 checked 2026-12-17 (returns paid pricing fields)"
+    validation_date: "2026-12-17"
+
+  - id: sarvam-ai
+    name: "Sarvam AI"
+    base_url: "https://api.sarvam.ai/v1"
+    api_key_env: "SARVAM_API_KEY"
+    enabled: false
+    billing_mode: "credit"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "free-llm.com catalog 2026-12-17; /models 200 checked 2026-12-17"
+    validation_date: "2026-12-17"
+
+  - id: freeinference
+    name: "FreeInference (Harvard SEAS)"
+    base_url: "https://freeinference.org/v1"
+    api_key_env: "FREEINFERENCE_API_KEY"
+    enabled: false
+    billing_mode: "free_api"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "restricted"
+    trains_on_inputs: "yes"
+    validation_source: "https://freeinference.org/ (free for research/education; all prompts/responses logged for research; /models 200 with non-zero pricing fields checked 2026-12-17)"
+    validation_date: "2026-12-17"
+
+  - id: orcarouter
+    name: "OrcaRouter"
+    base_url: "https://api.orcarouter.ai/v1"
+    api_key_env: "ORCAROUTER_API_KEY"
+    enabled: false
+    billing_mode: "free_api"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "https://api.orcarouter.ai/v1/models 200 checked 2026-12-17 (216 models, mixed pricing, dynamic orcarouter/free router)"
+    validation_date: "2026-12-17"
+
+  - id: opencode-zen
+    name: "OpenCode Zen"
+    base_url: "https://opencode.ai/zen/v1"
+    api_key_env: "OPENCODE_API_KEY"
+    enabled: false
+    billing_mode: "free_api"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "allowed"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "https://opencode.ai/docs/models/ (free = opencode/opencode-go models with no input price; account or OPENCODE_API_KEY required); /models 200 checked 2026-12-17"
+    validation_date: "2026-12-17"
+
+  - id: gonka-broker
+    name: "Gonka Broker"
+    base_url: "https://proxy.gonkabroker.com/v1"
+    api_key_env: "GONKA_BROKER_API_KEY"
+    enabled: false
+    billing_mode: "free_api"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "unknown"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "free-llm.com catalog 2026-12-17; /models 200 checked 2026-12-17 (non-zero per-token pricing fields)"
+    validation_date: "2026-12-17"
+
+  - id: inpherio
+    name: "Inpherio"
+    base_url: "https://inpherio.co.uk/v1"
+    api_key_env: "INPHERIO_API_KEY"
+    enabled: false
+    billing_mode: "free_api"
+    zero_cost_verified: false
+    requires_payment_method: false
+    auto_topup: false
+    tos_automated_use: "unknown"
+    tos_commercial_use: "unknown"
+    trains_on_inputs: "unknown"
+    validation_source: "free-llm.com catalog 2026-12-17; /models 200 checked 2026-12-17 (187 models)"
+    validation_date: "2026-12-17"
 
   # ===========================================================================
   # NOT ENABLED BY DEFAULT: also listed on free-llm.com, but outside this project's scope

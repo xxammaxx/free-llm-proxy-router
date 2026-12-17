@@ -16,8 +16,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/kaiser-data/free-llm-proxy-router/pkg/approval"
 	"github.com/kaiser-data/free-llm-proxy-router/pkg/catalog"
 	"github.com/kaiser-data/free-llm-proxy-router/pkg/config"
+	"github.com/kaiser-data/free-llm-proxy-router/pkg/provenance"
 	"github.com/kaiser-data/free-llm-proxy-router/pkg/ratelimit"
 	"github.com/kaiser-data/free-llm-proxy-router/pkg/reliability"
 	"github.com/kaiser-data/free-llm-proxy-router/pkg/strategy"
@@ -42,9 +44,13 @@ type Server struct {
 // and loaded together, so a request never sees one reload's provider
 // settings with another reload's filters.
 type configState struct {
-	cfg      *config.Config
-	filters  strategy.Filters
-	errorLog *errorLog // nil when proxy.error_log is empty
+	cfg             *config.Config
+	filters         strategy.Filters
+	errorLog        *errorLog // nil when proxy.error_log is empty
+	gate            *Gate
+	provenance      *provenance.Logger
+	benchmarksDir   string
+	openActionsPath string
 }
 
 // config returns the running configuration.
@@ -130,7 +136,14 @@ func (s *Server) UpdateConfig(cfg *config.Config) error {
 	} else if elog, err = openErrorLog(cfg.Proxy.ErrorLog); err != nil {
 		return err
 	}
-	s.conf.Store(&configState{cfg: cfg, filters: filters, errorLog: elog})
+	gate, plog, err := buildPolicyResources(cfg, prev)
+	if err != nil {
+		return err
+	}
+	s.conf.Store(&configState{
+		cfg: cfg, filters: filters, errorLog: elog, gate: gate, provenance: plog,
+		benchmarksDir: cfg.Proxy.BenchmarksDir, openActionsPath: cfg.Proxy.OpenActionsPath,
+	})
 	if prev != nil && prev.errorLog != nil && prev.errorLog != elog {
 		// In-flight requests may still hold the old log; a write after
 		// Close is dropped (record checks f under its lock).
@@ -216,6 +229,21 @@ func (s *Server) Start(ctx context.Context) error {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"status":"ok"}`))
 	})
+	// Machine-readable management API and lightweight web UI.
+	mux.HandleFunc("/api/v1/status", s.handleAPIStatus)
+	mux.HandleFunc("/api/v1/providers", s.handleAPIProviders)
+	mux.HandleFunc("/api/v1/models", s.handleAPIModels)
+	mux.HandleFunc("/api/v1/approvals", s.handleAPIApprovals)
+	mux.HandleFunc("/api/v1/approvals/history", s.handleAPIApprovalHistory)
+	mux.HandleFunc("/api/v1/quotas", s.handleAPIQuotas)
+	mux.HandleFunc("/api/v1/benchmarks", s.handleAPIBenchmarks)
+	mux.HandleFunc("/api/v1/provenance", s.handleAPIProvenance)
+	mux.HandleFunc("/api/v1/provenance/actions", s.handleAPIProvenanceActions)
+	mux.HandleFunc("/api/v1/errors", s.handleAPIErrors)
+	mux.HandleFunc("/api/v1/agents", s.handleAPIAgents)
+	mux.HandleFunc("/api/v1/open-actions", s.handleAPIOpenActions)
+	mux.HandleFunc("/ui", s.handleUI)
+	mux.HandleFunc("/ui/", s.handleUI)
 
 	var handler http.Handler = mux
 	if logRequests(cfg.Proxy.LogLevel) {
@@ -389,12 +417,28 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 		log.Printf("agent profile resolved: model=%q strategy=%q", profile.Model, profile.Strategy)
 	}
 
+	// Request trace for provenance: identity from headers, the actual model
+	// and reasoning settings from the request. No prompt content is stored.
+	traceID := strings.TrimSpace(r.Header.Get("X-Request-Id"))
+	if traceID == "" {
+		traceID = newTraceID()
+	}
+	trace := newRequestTrace(traceID, provenance.ContextFromRequest(r), req.Model, extractReasoningConfig(raw))
+	w.Header().Set("X-Request-Id", trace.ID)
+	if conf.gate != nil && conf.gate.Approval != nil {
+		if err := conf.gate.Approval.ReloadIfChanged(); err != nil {
+			log.Printf("approval store reload failed (keeping previous state): %v", err)
+		}
+	}
+	defer s.flushTrace(conf, trace)
+
 	// Check cache for non-streaming requests that ask for a repeatable answer.
 	useCache := !req.Stream && cacheable(raw)
 	if useCache {
 		if cached := s.cache.Get(raw); cached != nil {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("X-Cache", "HIT")
+			trace.Finish("cache_hit", http.StatusOK, "")
 			w.Write(cached)
 			return
 		}
@@ -404,13 +448,13 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	if req.Model != "" && req.Model != "auto" {
 		if _, errLookup := s.strategyReg.Get(req.Model); errLookup != nil {
 			// Not a known strategy — treat as a specific model ID.
-			s.serveDirectModel(w, r, conf, snap, req, raw)
+			s.serveDirectModel(w, r, conf, snap, req, raw, trace)
 			return
 		}
 		// It is a named strategy — fall through to strategy chain.
 	}
 
-	s.executeStrategyChain(w, r, conf, snap, req, raw)
+	s.executeStrategyChain(w, r, conf, snap, req, raw, trace)
 }
 
 // readFields sets Messages, Stream and MaxTokens from r.Raw (normalizing
@@ -435,8 +479,11 @@ func (r *Request) readFields() {
 
 // serveDirectModel routes a request with a specific model ID to the right provider.
 // Accepts both "model-id" and "provider/model-id" formats.
-// If all direct-provider attempts fail, falls back to the full strategy chain.
-func (s *Server) serveDirectModel(w http.ResponseWriter, r *http.Request, conf *configState, snap *catalogSnapshot, req Request, raw map[string]any) {
+// A model blocked by the zero-cost/approval policy is rejected explicitly with
+// 403 (never silently routed to another model). If all approved direct
+// providers fail, the request falls back to the full strategy chain, which
+// also only uses approved models.
+func (s *Server) serveDirectModel(w http.ResponseWriter, r *http.Request, conf *configState, snap *catalogSnapshot, req Request, raw map[string]any, trace *Trace) {
 	cfg := conf.cfg
 	cat := snap.cat
 	// Parse optional "provider/model" prefix.
@@ -460,17 +507,37 @@ func (s *Server) serveDirectModel(w http.ResponseWriter, r *http.Request, conf *
 		Stream:             req.Stream,
 		Signatures:         s.signatures,
 		ErrorLog:           conf.errorLog,
+		Gate:               conf.gate,
+		Trace:              trace,
 	}
 
 	found := false
+	tried := 0
+	blocked := 0
+	var blockStatus approval.Status
+	blockReason := ""
 	est := estimateTokens(req.Messages)
 	for _, e := range cat.Entries {
 		if !matchEntry(e, req.Model, targetProvider, targetModel) {
 			continue
 		}
 		found = true
-		// Same path as the strategy chain: cooldowns, key slots, quotas,
-		// buildBody (max_tokens_cap, service_tier) and accounting.
+		if conf.gate != nil && conf.gate.Strict() {
+			v := conf.gate.modelVerdict(cfg, e, time.Now())
+			if !v.Allowed {
+				blocked++
+				if blockReason == "" || statusRank(v.Status) > statusRank(blockStatus) {
+					blockStatus, blockReason = v.Status, v.Reason
+				}
+				if trace != nil {
+					trace.AddBlocked(e.ProviderID, e.ModelID, v.Status, v.Reason)
+				}
+				continue
+			}
+		}
+		tried++
+		// Same path as the strategy chain: policy gate, cooldowns, key slots,
+		// quotas, buildBody (max_tokens_cap, service_tier) and accounting.
 		res := chain.attempt(r.Context(), e.ProviderID, e.ModelID, chain.buildBody(e.ProviderID, raw, e.ModelID), est)
 		if res.err != nil {
 			break // request deadline or client gone; the chain below answers 503
@@ -478,15 +545,21 @@ func (s *Server) serveDirectModel(w http.ResponseWriter, r *http.Request, conf *
 		if res.outcome == outSuccess {
 			resp := res.resp
 			if resp.stream != nil {
+				applyTraceHeaders(w, trace, resp)
+				trace.Finish("streaming", resp.StatusCode, "")
 				writeUpstreamStream(w, resp)
 				return
 			}
 			if req.Stream {
+				applyTraceHeaders(w, trace, resp)
+				trace.Finish("success_sse", resp.StatusCode, "")
 				writeCompletionAsSSE(w, resp.Body)
 				return
 			}
+			applyTraceHeaders(w, trace, resp)
 			copyUpstreamHeaders(w.Header(), resp.Header)
 			w.Header().Set("Content-Type", "application/json")
+			trace.Finish("success", resp.StatusCode, "")
 			w.WriteHeader(resp.StatusCode)
 			w.Write(resp.Body)
 			return
@@ -494,15 +567,23 @@ func (s *Server) serveDirectModel(w http.ResponseWriter, r *http.Request, conf *
 		// Any other outcome — try the next catalog entry.
 	}
 	if !found {
-		writeError(w, http.StatusNotFound, "invalid_request_error", "model_not_found",
-			fmt.Sprintf("model %q not found in free catalog", req.Model))
+		msg := fmt.Sprintf("model %q not found in free catalog", req.Model)
+		trace.Finish("model_not_found", http.StatusNotFound, msg)
+		writeError(w, http.StatusNotFound, "invalid_request_error", "model_not_found", msg)
+		return
+	}
+	if tried == 0 && blocked > 0 {
+		msg := fmt.Sprintf("model %q is blocked by the zero-cost/approval policy: %s (%s)", req.Model, blockStatus, blockReason)
+		trace.Finish("model_blocked", http.StatusForbidden, msg)
+		w.Header().Set("X-Approval-Status", string(blockStatus))
+		writeError(w, http.StatusForbidden, "permission_error", "model_not_approved", msg)
 		return
 	}
 	// Model found but all direct attempts failed — fall back to strategy chain.
 	log.Printf("direct route: all providers failed for %q — falling back to strategy chain", req.Model)
 	req.Model = ""
 	raw["model"] = ""
-	s.executeStrategyChain(w, r, conf, snap, req, raw)
+	s.executeStrategyChain(w, r, conf, snap, req, raw, trace)
 }
 
 // catalogHasModel reports whether a model ID ("model" or "provider/model") is
@@ -537,7 +618,7 @@ func matchEntry(e catalog.CatalogEntry, reqModel, targetProvider, targetModel st
 }
 
 // executeStrategyChain selects the appropriate strategy and runs the provider fallback chain.
-func (s *Server) executeStrategyChain(w http.ResponseWriter, r *http.Request, conf *configState, snap *catalogSnapshot, req Request, raw map[string]any) {
+func (s *Server) executeStrategyChain(w http.ResponseWriter, r *http.Request, conf *configState, snap *catalogSnapshot, req Request, raw map[string]any, trace *Trace) {
 	cfg := conf.cfg
 	stratName := cfg.Proxy.Strategy
 	if req.Model != "" && req.Model != "auto" {
@@ -565,15 +646,35 @@ func (s *Server) executeStrategyChain(w http.ResponseWriter, r *http.Request, co
 		Stream:             req.Stream,
 		Signatures:         s.signatures,
 		ErrorLog:           conf.errorLog,
+		Gate:               conf.gate,
+		Trace:              trace,
 	}
 
 	// Streaming requests go upstream as SSE; the chain still falls back on
 	// anything that fails before the first content chunk (see peekStream).
 	resp, err := chain.Execute(r.Context(), req)
+	var blockedErr *GateBlockedError
+	if errors.As(err, &blockedErr) {
+		// Controlled pause: no approved zero-cost model can serve the request.
+		retry := 60
+		if !blockedErr.ResetAt.IsZero() {
+			retry = retryAfterSeconds(blockedErr.ResetAt)
+		}
+		log.Printf("fallback chain blocked: %v", err)
+		w.Header().Set("Retry-After", strconv.Itoa(retry))
+		w.Header().Set("X-Proxy-Blocked", "true")
+		if blockedErr.Status != "" {
+			w.Header().Set("X-Blocked-Status", string(blockedErr.Status))
+		}
+		trace.Finish("no_approved_models", http.StatusServiceUnavailable, err.Error())
+		writeError(w, http.StatusServiceUnavailable, "server_error", "no_approved_models", err.Error())
+		return
+	}
 	if errors.Is(err, strategy.ErrNoCandidates) {
 		// No model can take this request (too long, needs tools): a retry
 		// would fail the same way, so this is the client's 400, not a 503.
 		log.Printf("fallback chain: %v", err)
+		trace.Finish("no_model_fits_request", http.StatusBadRequest, err.Error())
 		writeError(w, http.StatusBadRequest, "invalid_request_error", "no_model_fits_request", err.Error())
 		return
 	}
@@ -583,19 +684,21 @@ func (s *Server) executeStrategyChain(w http.ResponseWriter, r *http.Request, co
 		// Retry-After, whereas a 200 would be taken as a real answer.
 		w.Header().Set("Retry-After", strconv.Itoa(retryAfterSeconds(s.rateLimiter.EarliestRecovery())))
 		w.Header().Set("X-Proxy-Exhausted", "true")
+		trace.Finish("all_providers_exhausted", http.StatusServiceUnavailable, err.Error())
 		writeError(w, http.StatusServiceUnavailable, "server_error", "all_providers_exhausted",
 			"All free providers are rate-limited or failing. Retry after the Retry-After interval.")
 		return
 	}
 
 	if resp.stream != nil {
+		applyTraceHeaders(w, trace, resp)
+		trace.Finish("streaming", resp.StatusCode, "")
 		writeUpstreamStream(w, resp)
 		return
 	}
 	if req.Stream && resp.StatusCode == http.StatusOK {
-		if resp.UsedModel != "" {
-			w.Header().Set("X-Used-Model", resp.UsedModel)
-		}
+		applyTraceHeaders(w, trace, resp)
+		trace.Finish("success_sse", resp.StatusCode, "")
 		writeCompletionAsSSE(w, resp.Body)
 		return
 	}
@@ -604,13 +707,29 @@ func (s *Server) executeStrategyChain(w http.ResponseWriter, r *http.Request, co
 		s.cache.Set(raw, resp.Body)
 	}
 
+	applyTraceHeaders(w, trace, resp)
 	copyUpstreamHeaders(w.Header(), resp.Header)
-	if resp.UsedModel != "" {
-		w.Header().Set("X-Used-Model", resp.UsedModel)
-	}
 	w.Header().Set("Content-Type", "application/json")
+	if resp.StatusCode == http.StatusOK {
+		trace.Finish("success", resp.StatusCode, "")
+	} else {
+		trace.Finish("upstream_rejected", resp.StatusCode, "")
+	}
 	w.WriteHeader(resp.StatusCode)
 	w.Write(resp.Body)
+}
+
+// applyTraceHeaders exposes the actually used provider/model and approval
+// state on the response so clients and audits can verify them.
+func applyTraceHeaders(w http.ResponseWriter, trace *Trace, resp *Response) {
+	for k, v := range trace.SuccessHeaders() {
+		if v != "" {
+			w.Header().Set(k, v)
+		}
+	}
+	if resp != nil && resp.UsedModel != "" {
+		w.Header().Set("X-Used-Model", resp.UsedModel)
+	}
 }
 
 // upstreamOnlyHeaders describe the upstream connection or the upstream body as
@@ -646,10 +765,12 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 	snap := s.catalog.Load()
 	cfg := s.config()
 	type modelEntry struct {
-		ID      string `json:"id"`
-		Object  string `json:"object"`
-		Created int64  `json:"created"`
-		OwnedBy string `json:"owned_by"`
+		ID             string `json:"id"`
+		Object         string `json:"object"`
+		Created        int64  `json:"created"`
+		OwnedBy        string `json:"owned_by"`
+		ApprovalStatus string `json:"approval_status,omitempty"`
+		ZeroCost       bool   `json:"zero_cost"`
 	}
 	models := []modelEntry{}
 	seen := map[string]bool{}
@@ -680,8 +801,25 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if snap != nil {
+		st := s.conf.Load()
 		for _, e := range snap.free {
-			add(e.ModelID, e.ProviderID)
+			if seen[e.ModelID] {
+				continue
+			}
+			seen[e.ModelID] = true
+			entry := modelEntry{ID: e.ModelID, Object: "model", OwnedBy: e.ProviderID}
+			if st != nil && st.gate != nil {
+				v := st.gate.modelVerdict(st.cfg, e, time.Now())
+				if v.Allowed {
+					entry.ApprovalStatus = string(approval.StatusPassed)
+				} else {
+					entry.ApprovalStatus = string(v.Status)
+				}
+				entry.ZeroCost = st.gate.ZeroCost && v.Allowed
+			} else {
+				entry.ZeroCost = true
+			}
+			models = append(models, entry)
 		}
 	}
 

@@ -69,6 +69,47 @@ type ProxyConfig struct {
 	// Agents maps profile names to per-agent routing configuration.
 	// An agent sets model: "<profile-name>" and the proxy resolves it here.
 	Agents map[string]AgentProfile `mapstructure:"agents"`
+
+	// ZeroCost (default true) forbids routing to any provider or model that is
+	// not proven to be free of charge. Paid/credit providers, unverified
+	// billing modes and paid features are blocked. This is a hard switch, not
+	// a ranking hint.
+	ZeroCost bool `mapstructure:"zero_cost"`
+
+	// RequireModelApproval (default true) only routes to models whose
+	// provider+model+version+inference configuration has a PASSED benchmark
+	// approval in the approval store. Everything else is blocked.
+	RequireModelApproval bool `mapstructure:"require_model_approval"`
+
+	// CommercialUse (default true) treats the usage as commercial, so
+	// providers whose terms forbid commercial use are blocked in zero-cost
+	// mode. Set false for strictly private/non-commercial use.
+	CommercialUse bool `mapstructure:"commercial_use"`
+
+	// RequireNoTraining (default true) blocks providers that do not clearly
+	// state that API inputs are not used for model training.
+	RequireNoTraining bool `mapstructure:"require_no_training"`
+
+	// ApprovalPath is the JSON approval store (status per provider/model).
+	// Empty uses the state directory default (approvals.json).
+	ApprovalPath string `mapstructure:"approval_path"`
+
+	// ProvenancePath is the JSONL provenance log for every inference request
+	// and reported development action. Empty uses the state directory default
+	// (provenance.jsonl).
+	ProvenancePath string `mapstructure:"provenance_path"`
+
+	// BenchmarksDir holds quality benchmark result files shown in the API/UI.
+	// Empty uses the state directory default (benchmarks).
+	BenchmarksDir string `mapstructure:"benchmarks_dir"`
+
+	// OpenActionsPath is a JSON file with required user actions shown in the
+	// API/UI. Empty uses the state directory default (open-actions.json).
+	OpenActionsPath string `mapstructure:"open_actions_path"`
+
+	// QuotaPath is the JSON quota ledger (requests/tokens per model per day).
+	// Empty uses the state directory default (quota.json).
+	QuotaPath string `mapstructure:"quota_path"`
 }
 
 // AgentProfile defines routing behaviour for a named agent.
@@ -289,6 +330,15 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("proxy.cache_ttl", 300)
 	v.SetDefault("proxy.log_level", "info")
 	v.SetDefault("proxy.strategy", "adaptive")
+	v.SetDefault("proxy.zero_cost", true)
+	v.SetDefault("proxy.require_model_approval", true)
+	v.SetDefault("proxy.commercial_use", true)
+	v.SetDefault("proxy.require_no_training", true)
+	v.SetDefault("proxy.approval_path", filepath.Join(NewConfigDir(), "approvals.json"))
+	v.SetDefault("proxy.provenance_path", filepath.Join(NewConfigDir(), "provenance.jsonl"))
+	v.SetDefault("proxy.benchmarks_dir", filepath.Join(NewConfigDir(), "benchmarks"))
+	v.SetDefault("proxy.open_actions_path", filepath.Join(NewConfigDir(), "open-actions.json"))
+	v.SetDefault("proxy.quota_path", filepath.Join(NewConfigDir(), "quota.json"))
 	v.SetDefault("catalog.path", filepath.Join(NewConfigDir(), "catalog.json"))
 	v.SetDefault("catalog.enriched_path", filepath.Join(NewConfigDir(), "enriched.json"))
 	v.SetDefault("catalog.max_age_hours", 24)

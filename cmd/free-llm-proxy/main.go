@@ -171,6 +171,21 @@ func runProxy(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("config: %w", err)
 	}
 
+	if store := srv.Approved(); store != nil {
+		passed, total := 0, 0
+		for _, r := range store.Snapshot() {
+			total++
+			if r.Status == "PASSED" {
+				passed++
+			}
+		}
+		log.Printf("policy: zero_cost=%v require_model_approval=%v approved_models=%d approval_records=%d provenance=%v",
+			cfg.Proxy.ZeroCost, cfg.Proxy.RequireModelApproval, passed, total, srv.Provenance() != nil && srv.Provenance().Enabled())
+		if cfg.Proxy.RequireModelApproval && passed == 0 {
+			log.Printf("warning: no PASSED models — inference requests will pause with 503 no_approved_models until a model is benchmarked and approved")
+		}
+	}
+
 	// Handle graceful shutdown
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -221,6 +236,11 @@ func runProxy(cmd *cobra.Command, args []string) error {
 		}
 		if err := reliability.Save(reliabilityTracker, newRelPath); err != nil {
 			log.Printf("saving reliability: %v", err)
+		}
+		if qt := srv.QuotaLedger(); qt != nil {
+			if err := qt.Flush(); err != nil {
+				log.Printf("saving quota ledger: %v", err)
+			}
 		}
 	}
 	go func() {
