@@ -8,6 +8,8 @@
 | Previous package | `free-llm-proxy-router` 0.1.13 |
 | New package | `free-llm-proxy-router` **0.2.0** (fork build 2026-12-17, based on upstream 0.1.18 + gate/benchmark/provenance/admin changes) |
 | Package file | `free-llm-proxy-router_0.2.0_amd64.deb` (built locally with `dpkg-deb`, static `CGO_ENABLED=0` binaries) |
+| Package SHA-256 | `ae2fc3dfce10fc64f429a2cd8c08b8d5b11113b641c37a1982f7fff75d159f47` |
+| Deployed binary SHA-256 | `d1ea2a66dbc6e7c49936689c4f11812fd8c69249d22fae15b84aa27d09105a41` (`/usr/lib/free-llm-proxy-router/free-llm-proxy`, verified on container) |
 | Services | `free-llm-proxy` (8080), `free-llm-proxy-private` (8090), `free-llm-catalog.timer` unchanged |
 | Backups | `/var/backups/free-llm-proxy-0.1.13` (old binary); `/etc/free-llm-proxy-router/config.yaml.bak-0.1.13-20261217` and `config-private.yaml.bak-0.1.13-20261217` |
 | Credentials | Not copied or printed. Token stays in `/root/.flr_token` on the container and QtPass. |
