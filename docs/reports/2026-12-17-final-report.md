@@ -13,10 +13,10 @@ Upstream Release v0.1.18).
 
 - Fork mit Schreibrechten: `https://github.com/xxammaxx/free-llm-proxy-router` (origin)
 - Upstream: `https://github.com/kaiser-data/free-llm-proxy-router`
-- Feature-Branch: `feat/zero-cost-approval-gate`, Pull Request **#8** (Basis `main`)
+- Feature-Branch: `feat/zero-cost-approval-gate`, Pull Request **#8** – **gemergt** am 2026-12-17 in `main` (Merge-Commit `77e0fcbf6ecc1cd89ef4c6c19a84fa2251674aa2`)
 - Meilenstein: `v0.2.0 zero-cost approval gate` (Milestone #1)
-- Issues: #1–#3 (implementiert, durch PR geschlossen), #4–#7 (offene Blocker/Benutzeraktionen)
-- CI: GitHub Actions `ci.yml` (gofmt, go vet, Build, `go test -race`, Binary-Größe)
+- Issues: #1–#3 durch PR #8 geschlossen; #4–#7 offen (Blocker/Benutzeraktionen)
+- CI (GitHub Actions, PR #8): `build-and-test` **pass** (gofmt, go vet, Build, `go test -race`, Binary-Größe; 1m44s), `Release check` **pass** (GoReleaser-Snapshot, Docker-Smoke-Test, Paketprüfung; 3m56s)
 
 ## 3. Ursprünglicher Entwicklungsstand
 
@@ -88,8 +88,8 @@ Abschlussreview ist als offenes Abnahmekriterium gekennzeichnet.
 
 ## 10. GitHub-Status
 
-- Branch `feat/zero-cost-approval-gate` gepusht; PR **#8** gegen `origin/main`; CI-Ergebnis und Merge siehe PR #8.
-- Meilenstein #1 und Issues #1–#7 angelegt.
+- Branch `feat/zero-cost-approval-gate` gepusht; PR **#8** gegen `origin/main` mit grünem CI (`build-and-test`, `Release check`) **gemergt** (Merge-Commit `77e0fcbf6ecc1cd89ef4c6c19a84fa2251674aa2`, 2026-12-17T16:06:08Z).
+- Meilenstein #1 und Issues #1–#7 angelegt; #1–#3 automatisch durch PR #8 geschlossen, #4–#7 als offene Blocker/Benutzeraktionen verbleiben.
 
 ## 11. Verbleibende Einschränkungen und notwendige Benutzeraktionen
 
@@ -118,7 +118,7 @@ Abschlussreview ist als offenes Abnahmekriterium gekennzeichnet.
 | Harness-Anbindung praktisch validiert | teilweise: OpenCode, OMP, AppBlueprint-Vertrag, HTTP/SSE bestanden; Codex CLI offiziell blockiert; Orca/Prime Agent/Reviewer-Skill offen |
 | Vorhandene Infrastruktur berücksichtigt | erfüllt (LXC 101 weiterverwendet, aktualisiert) |
 | Sämtliche Tests erfolgreich | erfüllt (Unit, Race, Integration, Deployment-Checks) |
-| Vollständige Arbeiten auf GitHub gesichert | erfüllt (Branch + PR #8 + Issues/Meilenstein; Merge siehe PR) |
+| Vollständige Arbeiten auf GitHub gesichert | erfüllt (PR #8 mit grünem CI in `main` gemergt, Merge-Commit `77e0fcb`; Issues/Meilenstein angelegt) |
 | Unabhängiges Abschlussreview durchgeführt | **offen/blockiert** (kein qualifiziertes Reviewer-Modell nachweisbar, solange Baseline fehlt) |
 
 **Gesamtstatus: teilweise abgeschlossen.** Die technische Sicherheits-,
