@@ -1,0 +1,52 @@
+{
+ "schema": 1,
+ "id": "token-harbor",
+ "name": "Token Harbor",
+ "category": "gateway",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://tokenharbor.ai",
+ "catalog_url": "https://free-llm.com/provider/token-harbor",
+ "base_url": "https://tokenharbor.ai/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "truly_free",
+  "catalog_category": "renewable",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "60 requests/min and 1,800/hour per account (100/min, 3,000/hour per IP)",
+  "daily_limit": "Free allowance, resets on a rolling 7-day period",
+  "credits": null,
+  "models_count": 3,
+  "sample_models": [
+   "deepseek-v4.1-flash:free",
+   "mimo-v2.6-flash:free",
+   "th-rudder"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://tokenharbor.ai/v1/models",
+  "http_status": 401,
+  "latency_s": 1.22,
+  "result": "reachable_auth_required"
+ },
+ "validation": {
+  "status": "catalog_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: reachable_auth_required.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

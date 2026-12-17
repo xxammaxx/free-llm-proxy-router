@@ -1,0 +1,75 @@
+{
+ "identified_name": "GPT-5.6 Luna",
+ "provider": "OpenAI",
+ "model_id": "gpt-5.6-luna",
+ "family": "GPT-5.6 (launched 2026-07-09: Sol, Terra, Luna)",
+ "snapshots_published": [
+  "gpt-5.6-luna"
+ ],
+ "cloud_provider_ids": {
+  "amazon_bedrock": "openai.gpt-5.6-luna"
+ },
+ "reasoning_configuration": {
+  "supported_reasoning_effort": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "api_default": "medium",
+  "public_comparisons_use": "max (Artificial Analysis model page labels 'GPT-5.6 Luna (Max)')",
+  "ambiguity": "The task says 'GPT-5.6 Luna' without reasoning effort. The model page default is medium; published index scores use Max. The reference baseline must therefore record the reasoning_effort used for its live run."
+ },
+ "context_window": 1050000,
+ "max_output_tokens": 128000,
+ "knowledge_cutoff": "2026-02-16",
+ "modalities": {
+  "input": [
+   "text",
+   "image"
+  ],
+  "output": [
+   "text"
+  ]
+ },
+ "pricing": {
+  "input_per_million_usd": 0.2,
+  "cached_input_per_million_usd": 0.02,
+  "output_per_million_usd": 1.2,
+  "note": "Paid API. Prompts >272K input tokens priced 2x input / 1.5x output. Price reduced 80% on 2026-07-30 per OpenAI announcement."
+ },
+ "free_tier": "Not supported (OpenAI rate-limit table: Tier 'Free' = Not supported)",
+ "public_benchmarks": {
+  "artificial_analysis_intelligence_index_v5_0_2": 24.0,
+  "artificial_analysis_note": "Model page reports (Max) Intelligence Index 24; OpenRouter model page lists per-index scores (Engineering 29, AutomationBench-AA 50.2%, APEX-Agents-AA 35.8%, etc.). These are public manufacturer/third-party figures and do NOT replace the identical-task benchmark."
+ },
+ "product_aliases_caveats": [
+  "OpenRouter also lists 'openai/gpt-5.6-luna-pro' (variant) and batch endpoints; they are NOT the reference model.",
+  "A newer 'GPT-6 Luna' model exists (OpenAI GPT-6 announcement). It is a different model family and not the reference."
+ ],
+ "sources": [
+  {
+   "url": "https://developers.openai.com/api/docs/models/gpt-5.6-luna",
+   "fetched": "2026-12-17",
+   "facts": "model id gpt-5.6-luna; reasoning efforts none/low/medium(default)/high/xhigh/max; 1,050,000 context; 128,000 max output; $0.20/$1.20 per 1M; free tier not supported; streaming/function calling/structured outputs supported"
+  },
+  {
+   "url": "https://openai.com/index/gpt-5-6/",
+   "fetched": "2026-12-17",
+   "facts": "GPT-5.6 family launch 2026-07-09 with Sol, Terra, Luna; Luna described as most cost-efficient; price reduction update 2026-07-30"
+  },
+  {
+   "url": "https://openrouter.ai/openai/gpt-5.6-luna",
+   "fetched": "2026-12-17",
+   "facts": "model pricing and benchmark index listing; Luna Pro variant exists"
+  },
+  {
+   "url": "https://artificialanalysis.ai/models/gpt-5-6-luna",
+   "fetched": "2026-12-17",
+   "facts": "Intelligence Index (Max) 24; context 1M; providers Amazon Bedrock, Microsoft Azure, OpenAI"
+  }
+ ],
+ "blocking_dependency": "No free tier exists, so the router's zero-cost rule forbids calling GPT-5.6 Luna automatically. Recording the live reference baseline on the identical benchmark tasks requires the user's paid OpenAI access and an explicit --allow-paid-reference run of free-llm-bench quality --record-reference --model gpt-5.6-luna. Until then the approval gate blocks every model (status BLOCKED / records remain UNTESTED)."
+}

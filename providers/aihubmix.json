@@ -1,0 +1,55 @@
+{
+ "schema": 1,
+ "id": "aihubmix",
+ "name": "AIHubMix (free models)",
+ "category": "gateway",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://aihubmix.com",
+ "catalog_url": "https://free-llm.com/provider/aihubmix",
+ "base_url": "https://aihubmix.com/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "truly_free",
+  "catalog_category": "renewable",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "5 RPM per account on most *-free routes",
+  "daily_limit": "100 requests/day and 1M tokens/day per account (500 RPD on some, e.g. glm-4.7-flash-free, coding-minimax-m3-free)",
+  "credits": null,
+  "models_count": 8,
+  "sample_models": [
+   "coding-glm-5.3-free",
+   "coding-glm-5.3-flash-free",
+   "coding-kimi-k3-free",
+   "coding-minimax-m3-free",
+   "xiaomi-mimo-v2.6-pro-free",
+   "nemotron-3-ultra-550b-a55b-free"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://aihubmix.com/v1/models",
+  "http_status": 200,
+  "latency_s": 0.33,
+  "result": "reachable_public_models"
+ },
+ "validation": {
+  "status": "catalog_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: reachable_public_models.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

@@ -1,0 +1,55 @@
+{
+ "schema": 1,
+ "id": "ovh-ai",
+ "name": "OVH AI Endpoints",
+ "category": "api_provider",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://endpoints.ai.cloud.ovh.net/",
+ "catalog_url": "https://free-llm.com/provider/ovh-ai",
+ "base_url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "truly_free",
+  "catalog_category": "permanent",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "2 RPM per IP per model (anonymous, free); 400 RPM with a key (pay-as-you-go)",
+  "daily_limit": "Unspecified",
+  "credits": null,
+  "models_count": 26,
+  "sample_models": [
+   "gpt-oss-120b",
+   "bge-m3",
+   "whisper-large-v3-turbo",
+   "Qwen2.5-VL-72B-Instruct",
+   "Mistral-Small-3.2-24B-Instruct-2506",
+   "Meta-Llama-3_3-70B-Instruct"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/models",
+  "http_status": 200,
+  "latency_s": 0.19,
+  "result": "reachable_public_models"
+ },
+ "validation": {
+  "status": "deep_validated_docs_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/models",
+  "notes": "/models returns 200 without key. Handover records anonymous access limited to ~1-2 requests then a 25-day IP block; not a reliable recurring free tier -> zero-cost not verified.",
+  "free_verified": false,
+  "trains_on_inputs": "unknown",
+  "tos_commercial_use": "unknown",
+  "tos_automated_use": "unknown"
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

@@ -37,6 +37,52 @@
   <img src="docs/img/fallback.svg" width="860" alt="A real request on 31 October 2026. A tool sends model auto to the proxy on localhost. The proxy first tries Groq kimi-k2, which returns 404 model not found, and puts that model on a one-hour cooldown. It then tries Groq gpt-oss-20b, which answers. The other providers were not needed. The client saw one clean 200 after 0.45 seconds.">
 </p>
 
+## Fork additions (v0.2.0, 2026-12-17)
+
+This fork adds hard safety gates around the free-tier router so it can serve as a
+central development inference endpoint with traceable, benchmark-approved models:
+
+- **Zero-cost gate (default on).** Providers must have verified free billing;
+  credit/paid/unknown providers, payment-method or auto-top-up flags, unclear
+  terms and providers that train on inputs are blocked (`COST_RISK`,
+  `TOS_RESTRICTED`). No paid fallback, no hidden router models
+  (`openrouter/free`, `kilo-auto/free`, `models[]` arrays). See
+  [docs/zero-cost-policy.md](docs/zero-cost-policy.md).
+- **Persistent model approval.** Nine states (`UNTESTED`, `BENCHMARK_RUNNING`,
+  `FAILED`, `PASSED`, `REVALIDATION_REQUIRED`, `QUOTA_EXHAUSTED`,
+  `PROVIDER_UNAVAILABLE`, `TOS_RESTRICTED`, `COST_RISK`) bound to provider +
+  model + version/fingerprint + base URL + inference config. Only `PASSED`
+  routes; everything else pauses with `503 no_approved_models` (or `403
+  model_not_approved` for an explicitly requested blocked model). See
+  [docs/model-approval.md](docs/model-approval.md).
+- **Reproducible quality benchmark against GPT-5.6 Luna.** 21 deterministic
+  tasks across 15 categories (coding, bug fixing/detection, hidden regression,
+  review, security, tool calling, long context, test generation, hallucination
+  and uncertainty), multiple runs, per-category hard gate — no averaging away
+  weaknesses. `free-llm-bench quality`. See
+  [docs/quality-benchmark.md](docs/quality-benchmark.md) and
+  [docs/research/2026-12-17/reference-model.md](docs/research/2026-12-17/reference-model.md).
+- **Quota ledger.** Persistent request/token budgets per provider/model with
+  UTC reset schedules, automatic reactivation and `QUOTA_EXHAUSTED` status.
+- **Provenance.** Append-only JSONL audit trail per inference request and
+  development action: provider, model, version, approval, agent/session/task,
+  repository/worktree/commit, model switches with reasons, outcomes. Credentials
+  and prompt content are never logged. See [docs/provenance.md](docs/provenance.md).
+- **Admin API and embedded web UI.** `/api/v1/*` JSON endpoints and `/ui`
+  dashboard for providers, models, approvals, quotas, benchmarks, agents,
+  provenance, errors and open user actions; API keys are never exposed. See
+  [docs/admin-api-web-ui.md](docs/admin-api-web-ui.md).
+- **Harness integration.** OpenCode and Oh My Pi (OMP) validated end-to-end;
+  AppBlueprint HTTP contract validated; Codex CLI 0.178.0 is incompatible
+  because it requires the Responses API. See
+  [docs/harness-integration.md](docs/harness-integration.md) and the
+  2026-12-17 research dataset in [docs/research/2026-12-17](docs/research/2026-12-17).
+
+The router starts **fail-closed**: until a live GPT-5.6 Luna reference baseline
+is recorded (paid, explicit user decision), provider credentials and policy
+fields are validated, and a model passes the benchmark, all requests return
+`503 no_approved_models`.
+
 ## Why this one
 
 Small enough to live on a $10 board next to your agent, fast enough that you never notice it, and strict about what counts as free.

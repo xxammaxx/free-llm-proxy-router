@@ -1,0 +1,55 @@
+{
+ "schema": 1,
+ "id": "regolo-ai",
+ "name": "Regolo.ai",
+ "category": "api_provider",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://regolo.ai",
+ "catalog_url": "https://free-llm.com/provider/regolo-ai",
+ "base_url": "https://api.regolo.ai/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "trial_credits",
+  "catalog_category": "trial_credit",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "Not published (trial)",
+  "daily_limit": "1M tokens per day during the 30-day trial",
+  "credits": "30-day trial, 1M tokens/day, no card",
+  "models_count": 6,
+  "sample_models": [
+   "gpt-oss-120b",
+   "qwen3.8-27b",
+   "gemma4-31b",
+   "glm5.2",
+   "mistral-small-4-119b",
+   "apertus-70b"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://api.regolo.ai/v1/models",
+  "http_status": 200,
+  "latency_s": 0.22,
+  "result": "reachable_public_models"
+ },
+ "validation": {
+  "status": "catalog_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: reachable_public_models.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

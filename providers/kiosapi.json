@@ -1,0 +1,52 @@
+{
+ "schema": 1,
+ "id": "kiosapi",
+ "name": "Kiosapi.id",
+ "category": "gateway",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://kiosapi.id/pricing",
+ "catalog_url": "https://free-llm.com/provider/kiosapi",
+ "base_url": "https://api.kiosapi.id/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "truly_free",
+  "catalog_category": "renewable",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "5 requests/minute (free models)",
+  "daily_limit": "50 requests/day per account shared across free models, reset 07:00 WIB",
+  "credits": null,
+  "models_count": 3,
+  "sample_models": [
+   "zai/glm-4.7-flash",
+   "google/gemma-4-26b",
+   "aisingapore/sea-lion-27b"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://api.kiosapi.id/v1/models",
+  "http_status": 200,
+  "latency_s": 0.51,
+  "result": "reachable_public_models"
+ },
+ "validation": {
+  "status": "catalog_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: reachable_public_models.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

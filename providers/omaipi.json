@@ -1,0 +1,46 @@
+{
+ "schema": 1,
+ "id": "omaipi",
+ "name": "OmaiPi (Oh My Pi / omp)",
+ "category": "coding_harness",
+ "source": "task prompt 2026-12-17 (106-candidate reconstruction) + local environment inventory",
+ "website": "https://github.com/can1357/oh-my-pi",
+ "catalog_url": null,
+ "base_url": null,
+ "openai_compatible": false,
+ "auth": "account/oauth_or_unknown",
+ "free_tier": {
+  "catalog_status": null,
+  "catalog_category": null,
+  "needs": [],
+  "anonymous_key": null,
+  "rate_limit": null,
+  "daily_limit": null,
+  "credits": null,
+  "models_count": null,
+  "sample_models": []
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "",
+  "http_status": null,
+  "result": "not_applicable_harness"
+ },
+ "validation": {
+  "status": "harness_inventory",
+  "checked_at": "2026-12-17",
+  "official_docs": "https://github.com/can1357/oh-my-pi",
+  "notes": "Assumption: mapped to installed Oh My Pi (omp) harness at ~/.local/bin/omp (the only matching local harness). Integration uses OpenAI-compatible endpoint env/config; real integration test pending.",
+  "free_verified": null,
+  "trains_on_inputs": "unknown",
+  "tos_commercial_use": "unknown",
+  "tos_automated_use": "unknown"
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "harness/platform — not an API provider for the router"
+  ]
+ }
+}

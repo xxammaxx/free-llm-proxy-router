@@ -1,0 +1,48 @@
+{
+ "schema": 1,
+ "id": "sambanova-cloud",
+ "name": "SambaNova Cloud",
+ "category": "api_provider",
+ "source": "task prompt 2026-12-17 (106-candidate reconstruction) + local environment inventory",
+ "website": "https://cloud.sambanova.ai/",
+ "catalog_url": null,
+ "base_url": "https://api.sambanova.ai/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": null,
+  "catalog_category": null,
+  "needs": [],
+  "anonymous_key": null,
+  "rate_limit": null,
+  "daily_limit": null,
+  "credits": null,
+  "models_count": null,
+  "sample_models": []
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://api.sambanova.ai/v1/models",
+  "http_status": 200,
+  "latency_s": 0.61,
+  "result": "reachable_public_models"
+ },
+ "validation": {
+  "status": "deep_validated_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": "https://api.sambanova.ai/v1/models",
+  "notes": "/models returns 4 models with non-zero pricing fields (HTTP 200). Trial credits per catalog -> blocked by zero-cost policy.",
+  "free_verified": false,
+  "trains_on_inputs": "unknown",
+  "tos_commercial_use": "unknown",
+  "tos_automated_use": "allowed"
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED",
+   "zero_cost: not verified"
+  ]
+ }
+}

@@ -1,0 +1,140 @@
+{
+ "date": "2026-12-17",
+ "proxy_binary": "/home/xxammaxx/Schreibtisch/Entwiklungsumgebung/free-llm-proxy-router/bin/free-llm-proxy",
+ "tests": {
+  "proxy_start_health_auth": true,
+  "gate_blocks_unapproved_strategy": {
+   "pass": true,
+   "status": 503,
+   "blocked_status": "UNTESTED",
+   "calls": 0
+  },
+  "gate_blocks_unapproved_direct": {
+   "pass": true,
+   "status": 403
+  },
+  "approval_api_accepts_complete_binding": {
+   "pass": true,
+   "status": 201,
+   "body": "{\"record\":{\"provider_id\":\"mock\",\"model_id\":\"mock-model\",\"base_url\":\"http://127.0.0.1:38639/v1\",\"model_fingerprint\":\"sha256:ea778cf5d2f6909fae06b7a20e2d3e596286aecc463fcdc4835c04b2560dcf1e\",\"inference_config\":\"sha256:6c6eb49f2c08b34925813b4b737b7bba2fcca1330e73f364b2837e88e1af28fe\",\"status\":\"PASSED\","
+  },
+  "approved_chat_non_stream": {
+   "pass": true,
+   "status": 200,
+   "used_model": "mock-model",
+   "used_provider": "mock",
+   "approval_status": "PASSED",
+   "request_id": "4c55df5c1dd15d2a"
+  },
+  "approved_chat_stream": {
+   "pass": true,
+   "status": 200,
+   "used_model": "mock-model",
+   "approval_status": "PASSED"
+  },
+  "web_ui": {
+   "pass": true,
+   "status": 200
+  },
+  "admin_api_providers_no_secret": {
+   "pass": true,
+   "status": 200
+  },
+  "admin_api_status": {
+   "pass": true,
+   "approved": 1,
+   "free_catalog": 1
+  },
+  "provenance_http_records": {
+   "pass": true,
+   "records": 4
+  },
+  "provenance_action_code_change": {
+   "pass": true,
+   "status": 201,
+   "body": "{\"approval_status\":\"PASSED\",\"id\":\"1d2759316c8de95d\",\"recorded\":true}\n"
+  },
+  "provenance_all_agents": {
+   "pass": true,
+   "agents": [
+    "appblueprint-contract",
+    "integration-http",
+    "opencode-cli"
+   ]
+  },
+  "proxy_log_no_token": {
+   "pass": true
+  }
+ },
+ "harnesses": {
+  "codex-cli": {
+   "installed": true,
+   "exit_code": 1,
+   "duration_s": 0.01,
+   "pass": false,
+   "detail": "codex-cli 0.178.0 rejects wire_api=chat ('no longer supported'); it requires the Responses API, which this router does not implement",
+   "output_tail": "\nWARNING: proceeding, even though we could not create PATH aliases: Cannot create Codex helper binaries because CODEX_HOME resolves to \"/tmp/flr-integration-v2ascc71/codex-home\" under the system temporary directory \"/tmp\". Set CODEX_HOME to an existing writable directory outside the system temporary directory.\nError loading config.toml: `wire_api = \"chat\"` is no longer supported.\nHow to fix: set `wire_api = \"responses\"` in your provider config.\nMore info: https://github.com/openai/codex/discussions/7782\nin `model_providers.mockrouter.wire_api`\n\n"
+  },
+  "opencode": {
+   "installed": true,
+   "exit_code": 0,
+   "duration_s": 1.28,
+   "pass": true,
+   "output_tail": "MOCK-ROUTER-OK\n\n\u001b[0m\n> build \u00b7 mock-model\n"
+  },
+  "omaipi-omp": {
+   "installed": true,
+   "exit_code": 0,
+   "duration_s": 1.96,
+   "pass": true,
+   "detail": "ok"
+  },
+  "appblueprint-contract": {
+   "installed": true,
+   "pass": true,
+   "detail": {
+    "okModels": true,
+    "okChat": true,
+    "usedModel": "mock-model",
+    "approval": "PASSED"
+   }
+  },
+  "orca": {
+   "installed": true,
+   "pass": false,
+   "detail": "orca CLI installed; worker model configuration is outside the router HTTP contract and needs a dedicated Orca worker profile"
+  },
+  "prime-agent": {
+   "installed": true,
+   "pass": false,
+   "detail": "current session harness; LLM provider is configured by the harness host, not by this router env; see docs/harness-integration.md"
+  },
+  "universal-agent-reviewer-skill": {
+   "installed": false,
+   "pass": false,
+   "detail": "no standalone skill directory found; contract documented"
+  },
+  "appblueprint-full": {
+   "installed": true,
+   "pass": false,
+   "detail": "full AppBlueprint build/run against router not executed in this run; HTTP contract verified above"
+  }
+ },
+ "notes": [],
+ "temp_dir": "/tmp/flr-integration-v2ascc71",
+ "summary": {
+  "core_tests_passed": true,
+  "harnesses_passed": [
+   "opencode",
+   "omaipi-omp",
+   "appblueprint-contract"
+  ],
+  "harnesses_failed_or_pending": [
+   "codex-cli",
+   "orca",
+   "prime-agent",
+   "universal-agent-reviewer-skill",
+   "appblueprint-full"
+  ]
+ }
+}

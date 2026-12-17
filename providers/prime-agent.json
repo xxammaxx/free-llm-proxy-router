@@ -1,0 +1,46 @@
+{
+ "schema": 1,
+ "id": "prime-agent",
+ "name": "Prime Agent (RLM)",
+ "category": "coding_harness",
+ "source": "task prompt 2026-12-17 (106-candidate reconstruction) + local environment inventory",
+ "website": "https://github.com/PrimeIntellectAI/prime-agent",
+ "catalog_url": null,
+ "base_url": null,
+ "openai_compatible": false,
+ "auth": "account/oauth_or_unknown",
+ "free_tier": {
+  "catalog_status": null,
+  "catalog_category": null,
+  "needs": [],
+  "anonymous_key": null,
+  "rate_limit": null,
+  "daily_limit": null,
+  "credits": null,
+  "models_count": null,
+  "sample_models": []
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "",
+  "http_status": null,
+  "result": "not_applicable_harness"
+ },
+ "validation": {
+  "status": "harness_inventory",
+  "checked_at": "2026-12-17",
+  "official_docs": "https://github.com/PrimeIntellectAI/prime-agent",
+  "notes": "Current harness (Prime Agent / RLM) installed locally. Consumes OpenAI-compatible endpoints through its provider/skills configuration; verify routing through the proxy with an approved model.",
+  "free_verified": null,
+  "trains_on_inputs": "unknown",
+  "tos_commercial_use": "unknown",
+  "tos_automated_use": "unknown"
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "harness/platform — not an API provider for the router"
+  ]
+ }
+}

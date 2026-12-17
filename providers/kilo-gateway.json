@@ -1,0 +1,54 @@
+{
+ "schema": 1,
+ "id": "kilo-gateway",
+ "name": "Kilo AI Gateway",
+ "category": "gateway",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://kilo.ai/gateway",
+ "catalog_url": "https://free-llm.com/provider/kilo-gateway",
+ "base_url": "https://ai-gateway.kilo.ai/api/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "truly_free",
+  "catalog_category": "permanent",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "200 requests/hour per IP on free models (anonymous use allowed)",
+  "daily_limit": "Default free models only",
+  "credits": null,
+  "models_count": 11,
+  "sample_models": [
+   "nvidia/nemotron-3.5-lightning:free",
+   "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+   "reflection/beam-free",
+   "nvidia/nemotron-3.5-super-vl:free",
+   "nvidia/nemotron-3-ultra-550b-a55b:free",
+   "kilo-auto/free"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://ai-gateway.kilo.ai/api/v1/models",
+  "http_status": 200,
+  "latency_s": 0.25,
+  "result": "reachable_public_models"
+ },
+ "validation": {
+  "status": "deep_validated_docs_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": "https://kilo.ai/docs/getting-started/using-kilo-for-free",
+  "notes": "Free models via Kilo Gateway (price-0 entries, e.g. kilo-auto/free). Docs warn Auto Free may route to providers that log prompts and use them to improve services (incl. NVIDIA trial endpoints). Dynamic router model kilo-auto/free is excluded by the strict approval gate. Keyless access (200 req/h per IP) recorded in handover 2026-12-06.",
+  "free_verified": true,
+  "trains_on_inputs": "unknown",
+  "tos_commercial_use": "unknown",
+  "tos_automated_use": "allowed"
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)"
+  ]
+ }
+}

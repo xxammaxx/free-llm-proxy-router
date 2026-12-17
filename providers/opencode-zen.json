@@ -1,0 +1,48 @@
+{
+ "schema": 1,
+ "id": "opencode-zen",
+ "name": "OpenCode Zen",
+ "category": "gateway",
+ "source": "task prompt 2026-12-17 (106-candidate reconstruction) + local environment inventory",
+ "website": "https://opencode.ai/zen",
+ "catalog_url": null,
+ "base_url": "https://opencode.ai/zen/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": null,
+  "catalog_category": null,
+  "needs": [],
+  "anonymous_key": null,
+  "rate_limit": null,
+  "daily_limit": null,
+  "credits": null,
+  "models_count": null,
+  "sample_models": []
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://opencode.ai/zen/v1/models",
+  "http_status": 200,
+  "latency_s": 0.36,
+  "result": "reachable_public_models"
+ },
+ "validation": {
+  "status": "deep_validated_docs_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": "https://opencode.ai/docs/models/",
+  "notes": "OpenCode Zen /models returns 132 models (HTTP 200). Docs define free models as opencode/opencode-go models with no input price; account or OPENCODE_API_KEY required. Output pricing and data policy not verified -> zero-cost not verified.",
+  "free_verified": null,
+  "trains_on_inputs": "unknown",
+  "tos_commercial_use": "unknown",
+  "tos_automated_use": "allowed"
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED",
+   "zero_cost: not verified"
+  ]
+ }
+}

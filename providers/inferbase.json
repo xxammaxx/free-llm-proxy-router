@@ -1,0 +1,53 @@
+{
+ "schema": 1,
+ "id": "inferbase",
+ "name": "Inferbase",
+ "category": "gateway",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://inferbase.ai",
+ "catalog_url": "https://free-llm.com/provider/inferbase",
+ "base_url": "https://api.inferbase.ai/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "truly_free",
+  "catalog_category": "renewable",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "100 managed requests per day",
+  "daily_limit": "$0.50 of managed model usage per day; 5,000 requests per month",
+  "credits": null,
+  "models_count": 4,
+  "sample_models": [
+   "openai-gpt-oss-120b",
+   "deepseek-v4-flash",
+   "qwen3-6-27b",
+   "google-gemma-4-31b-it"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://api.inferbase.ai/v1/models",
+  "http_status": 200,
+  "latency_s": 0.36,
+  "result": "reachable_public_models"
+ },
+ "validation": {
+  "status": "catalog_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: reachable_public_models.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

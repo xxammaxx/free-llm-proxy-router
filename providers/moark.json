@@ -1,0 +1,52 @@
+{
+ "schema": 1,
+ "id": "moark",
+ "name": "Moark (Gitee AI)",
+ "category": "api_provider",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://moark.com/docs/FAQ",
+ "catalog_url": "https://free-llm.com/provider/moark",
+ "base_url": "https://api.moark.com/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "truly_free",
+  "catalog_category": "renewable",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "Not published",
+  "daily_limit": "100 free calls/day per user (free experience access token)",
+  "credits": null,
+  "models_count": 3,
+  "sample_models": [
+   "deepseek-v4-flash-0731",
+   "GLM-5.3-Flash",
+   "qwen3.8-27b"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://api.moark.com/v1/models",
+  "http_status": 200,
+  "latency_s": 1.76,
+  "result": "reachable_public_models"
+ },
+ "validation": {
+  "status": "catalog_and_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: reachable_public_models.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

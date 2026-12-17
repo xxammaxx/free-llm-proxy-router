@@ -1,0 +1,54 @@
+{
+ "schema": 1,
+ "id": "ibm-watsonx",
+ "name": "IBM watsonx.ai (Lite plan)",
+ "category": "api_provider",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://www.ibm.com/products/watsonx-ai/pricing",
+ "catalog_url": "https://free-llm.com/provider/ibm-watsonx",
+ "base_url": "https://us-south.ml.cloud.ibm.com/ml/v1/text/chat?version=2025-02-11",
+ "openai_compatible": false,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "truly_free",
+  "catalog_category": "renewable",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "About 2 requests/second (Lite)",
+  "daily_limit": "300,000 tokens/month + 20 CUH/month",
+  "credits": null,
+  "models_count": 5,
+  "sample_models": [
+   "ibm/granite-4-h-small",
+   "meta-llama/llama-3-3-70b-instruct",
+   "meta-llama/llama-4-maverick-17b-128e-instruct-fp8",
+   "openai/gpt-oss-120b",
+   "mistralai/mistral-small-3-1-24b-instruct-2503"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://us-south.ml.cloud.ibm.com/ml/v1/text/chat?version=2025-02-11/models",
+  "http_status": 405,
+  "latency_s": 0.28,
+  "result": "http_405"
+ },
+ "validation": {
+  "status": "catalog_only",
+  "checked_at": "2026-12-17",
+  "official_docs": null,
+  "notes": "Listed in the 2026-12-17 Free-LLM catalog; not independently validated against official documentation. Endpoint probe result: http_405.",
+  "free_verified": null,
+  "trains_on_inputs": null,
+  "tos_commercial_use": null,
+  "tos_automated_use": null
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}

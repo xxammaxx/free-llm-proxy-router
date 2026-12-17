@@ -1,0 +1,52 @@
+{
+ "schema": 1,
+ "id": "gonka-broker",
+ "name": "Gonka Broker",
+ "category": "gateway",
+ "source": "free-llm.com catalog snapshot 2026-12-17 (github.com/nejib1/Free-LLM data/providers.json, MIT)",
+ "website": "https://gonkabroker.com",
+ "catalog_url": "https://free-llm.com/provider/gonka-broker",
+ "base_url": "https://proxy.gonkabroker.com/v1",
+ "openai_compatible": true,
+ "auth": "api_key",
+ "free_tier": {
+  "catalog_status": "truly_free",
+  "catalog_category": "renewable",
+  "needs": [],
+  "anonymous_key": false,
+  "rate_limit": "Network limits (see docs.gonkabroker.com Limits & Quotas)",
+  "daily_limit": "Monthly free token grant after SMS verification (does not accumulate)",
+  "credits": null,
+  "models_count": 3,
+  "sample_models": [
+   "zai-org/GLM-5.3-Flash",
+   "deepseek-ai/DeepSeek-V4-Flash-0731",
+   "MiniMaxAI/MiniMax-M2.7"
+  ]
+ },
+ "endpoint_probe": {
+  "checked_at": "2026-12-17",
+  "url": "https://proxy.gonkabroker.com/v1/models",
+  "http_status": 200,
+  "latency_s": 0.14,
+  "result": "reachable_public_models"
+ },
+ "validation": {
+  "status": "deep_validated_probe",
+  "checked_at": "2026-12-17",
+  "official_docs": "https://proxy.gonkabroker.com/v1/models",
+  "notes": "/models returns 4 models with non-zero per-token pricing fields (HTTP 200). Catalog lists truly_free -> billing must be confirmed; blocked.",
+  "free_verified": false,
+  "trains_on_inputs": "unknown",
+  "tos_commercial_use": "unknown",
+  "tos_automated_use": "unknown"
+ },
+ "router": {
+  "admitted": false,
+  "ready": false,
+  "blocking_reasons": [
+   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
+   "zero_cost: not verified"
+  ]
+ }
+}
