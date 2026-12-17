@@ -106,3 +106,16 @@ Die Originale sind unangetastet. Zusätzlich vorhanden:
 - 106-Provider-Liste, Referenzmodell „GPT-5.6 Luna“, Benchmark,
   Freigabestatus, Provenance, Web-UI, Harness-Integrationen, Deployment
   und GitHub-Ablauf sind noch offen.
+
+
+## 6. Übergebene neue Agentensitzung (verifiziert)
+
+| Feld | Wert |
+|---|---|
+| Session-Name | `free-llm-router` |
+| Session-ID | `01a2848d-9821-7120-86a4-55ce2c87da25` |
+| Aktive Instanz-ID | `a759633a7cd7` |
+| cwd (verifiziert) | `/home/xxammaxx/Schreibtisch/Entwiklungsumgebung/free-llm-proxy-router` |
+| Erstellung | `rlm.create_session(prompt=<vollständiger Arbeitsauftrag>, cwd=<Projektpfad>)` |
+| Prompt-Prüfung | erste User-Nachricht der neuen Sitzung = vollständiger Auftrag (22.768 Zeichen), exakt geprüft |
+| Status bei Übergabe | `running`; liest Repo-Dateien, prüft Go-Toolchain und recherchiert Referenzmodell |

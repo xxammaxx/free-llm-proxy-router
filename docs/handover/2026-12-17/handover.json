@@ -34,5 +34,13 @@
   "open_user_actions": [
     "QtPass/DocVault entsperren und Provider-API-Keys in /etc/free-llm-proxy-router/proxy.env hinterlegen (groq, gemini, openrouter, modelscope, hetzner-inference)",
     "Referenzmodell GPT-5.6 Luna exakt identifizieren (blockiert Modellfreigaben bis geklärt)"
-  ]
+  ],
+  "new_agent_session": {
+    "name": "free-llm-router",
+    "session_id": "01a2848d-9821-7120-86a4-55ce2c87da25",
+    "active_session_id": "a759633a7cd7",
+    "cwd": "/home/xxammaxx/Schreibtisch/Entwiklungsumgebung/free-llm-proxy-router",
+    "created_with": "rlm.create_session(prompt=<vollständiger Auftrag>, cwd=<Projektpfad>)",
+    "prompt_verified_exact": true
+  }
 }
