@@ -1,0 +1,35 @@
+[Unit]
+Description=free-llm-proxy-router privacy-restricted profile (documented no-training providers only)
+Documentation=https://github.com/kaiser-data/free-llm-proxy-router
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=free-llm
+Group=free-llm
+WorkingDirectory=/var/lib/free-llm-proxy-router-private
+Environment=HOME=/var/lib/free-llm-proxy-router-private
+Environment=LANG=C.UTF-8
+EnvironmentFile=-/etc/free-llm-proxy-router/proxy.env
+ExecStart=/usr/bin/free-llm-proxy --config /etc/free-llm-proxy-router/config-private.yaml
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/free-llm-proxy-router-private
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

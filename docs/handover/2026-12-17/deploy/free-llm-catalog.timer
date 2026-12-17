@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily refresh of the free LLM model catalog (24h schedule)
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+RandomizedDelaySec=15m
+Persistent=true
+AccuracySec=1min
+Unit=free-llm-catalog.service
+
+[Install]
+WantedBy=timers.target

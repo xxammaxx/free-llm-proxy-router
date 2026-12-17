@@ -1,0 +1,386 @@
+{
+  "meta": {
+    "subject": "kaiser-data/free-llm-proxy-router upgrade research v0.1.6 -> v0.1.13",
+    "researched_at": "2026-12-06",
+    "method": "git clone + tag diff (v0.1.6..v0.1.13), GitHub releases API, inspected the v0.1.13 amd64 .deb with dpkg-deb, live-tested the extracted v0.1.13 binary and the OVH AI Endpoints API",
+    "upstream_version_checked": "v0.1.13 (tag commit mark v0.1.13 as latest release #76)"
+  },
+  "install_procedure": {
+    "package_type": "Debian package built by GoReleaser nfpm (formats deb/rpm/apk). One package named free-llm-proxy-router containing three static Go binaries plus configs/.",
+    "install_command": "sudo dpkg -i free-llm-proxy-router_0.1.13_amd64.deb",
+    "upgrade_command": "sudo dpkg -i free-llm-proxy-router_0.1.13_amd64.deb (same command; dpkg replaces the package files in place)",
+    "documented_in": "README.md section 'Install' -> 'Package install, step by step'",
+    "verified_deb_contents": [
+      "/usr/bin/free-llm-proxy -> /usr/lib/free-llm-proxy-router/free-llm-proxy",
+      "/usr/bin/free-llm-scan -> /usr/lib/free-llm-proxy-router/free-llm-scan",
+      "/usr/bin/free-llm-bench -> /usr/lib/free-llm-proxy-router/free-llm-bench",
+      "/usr/lib/free-llm-proxy-router/free-llm-proxy (12,017,824 bytes)",
+      "/usr/lib/free-llm-proxy-router/free-llm-scan (10,739,872 bytes)",
+      "/usr/lib/free-llm-proxy-router/free-llm-bench (10,670,240 bytes)",
+      "/usr/lib/free-llm-proxy-router/configs/{config.example.yaml,catalog.json,families.yaml,capabilities.yaml,adaptive-signals.yaml,refresh-prompt.txt,free-llm-integration.json,.secrets.example}"
+    ],
+    "maintainer_scripts": "NONE. Verified by extracting the deb control area: it contains only 'control' and 'md5sums'. There is no preinst, postinst, prerm or postrm, and no Conffiles field.",
+    "systemd_service": "NONE shipped. The package does not install a unit file, /etc/default file, or tmpfiles entry. The deployment must be running the binary under its own systemd unit or supervisor; dpkg will not start, stop or restart it.",
+    "config_files_installed": "NONE in /etc. The bundled example config and catalog live in /usr/lib/free-llm-proxy-router/configs/ and are plain package files (not dpkg conffiles), so dpkg overwrites them on upgrade.",
+    "runtime_config_search_order": [
+      "-c/--config PATH",
+      "./config.yaml (relative to the process working directory)",
+      "~/.free-llm-proxy-router/config.yaml",
+      "bundled /usr/lib/free-llm-proxy-router/configs/config.example.yaml (used if no config found)"
+    ],
+    "runtime_data_files": "~/.free-llm-proxy-router/{catalog.json,enriched.json,usage.json,reliability.json} when catalog.path keeps the default. These are outside the package and are not touched by dpkg.",
+    "config_migration": "None automatic. No postinst exists, so any merge of new keys/defaults into an existing config.yaml is manual.",
+    "upgrade_steps_recommended": [
+      "Back up the active config.yaml plus ~/.free-llm-proxy-router/ (catalog.json, usage.json, reliability.json).",
+      "Download free-llm-proxy-router_0.1.13_<arch>.deb from the v0.1.13 release.",
+      "dpkg -i the new package (file replacement only; the old process keeps running the old binary image).",
+      "Merge new keys into the existing config (notably auth_token/allow_no_auth and first_token_timeout).",
+      "Restart your own service unit, then check the startup log for 'refusing to listen', 'providers skipped (no API key)', and the catalog path.",
+      "Rescan the catalog with the same user/home as the service so the new free-detection and metadata are applied."
+    ],
+    "unverified": "Whether `apt install ./free-llm-proxy-router_0.1.13_amd64.deb` behaves identically was not tested; it normally does, but upstream documents only dpkg -i.",
+    "download_url_template": "https://github.com/kaiser-data/free-llm-proxy-router/releases/download/v0.1.13/free-llm-proxy-router_0.1.13_${ARCH}.deb (ARCH is amd64 or arm64; checksums.txt is published next to it)"
+  },
+  "config_migrations": [
+    {
+      "versions": "v0.1.11+",
+      "type": "breaking (startup refusal)",
+      "key": "proxy.host + proxy.auth_token / PROXY_AUTH_TOKEN",
+      "change": "The proxy refuses to start when proxy.host is non-loopback (0.0.0.0, empty, a LAN address) and neither proxy.auth_token nor PROXY_AUTH_TOKEN is set. Verified live with the v0.1.13 binary: 'Error: refusing to listen on \"0.0.0.0\" without proxy.auth_token ...' and exit code 1.",
+      "new_key": "proxy.allow_no_auth: true (bool, default false) and CLI flag --allow-no-auth",
+      "action": "Set proxy.auth_token (or PROXY_AUTH_TOKEN) before upgrading if the service binds 0.0.0.0, or deliberately set proxy.allow_no_auth: true / pass --allow-no-auth. This is the only hard-breaking config change in the range."
+    },
+    {
+      "versions": "v0.1.9+",
+      "type": "new behavior / new env override",
+      "key": "PROXY_AUTH_TOKEN vs proxy.auth_token",
+      "change": "PROXY_AUTH_TOKEN was added in v0.1.9 (PR #31) as an ENVIRONMENT OVERRIDE of proxy.auth_token, not a rename. proxy.auth_token remains fully supported. v0.1.11 later made the token mandatory on non-loopback hosts (see above).",
+      "action": "Either key form works. Put PROXY_AUTH_TOKEN in the unit's Environment/EnvironmentFile to keep it out of config.yaml. The code applies the override in config.Load, including on hot reload."
+    },
+    {
+      "versions": "v0.1.9+",
+      "type": "new key",
+      "key": "proxy.filters",
+      "change": "New optional list of pre-ranking model filters. Supported names: context-fit (setting margin, number >= 1, default 1.2) and tool-calling (setting unknown: keep|drop, default keep). Unknown filter names or unknown settings are rejected at startup and on reload; a bad filter stops the proxy rather than failing requests.",
+      "action": "Optional. Add only if wanted; an old config without proxy.filters works unchanged. Do not copy blindly: a startup failure on reload keeps the previous config only after v0.1.13 (reload rejection path)."
+    },
+    {
+      "versions": "v0.1.12+",
+      "type": "new key",
+      "key": "fallback.first_token_timeout",
+      "change": "Duration string (e.g. 10s, 500ms). Streaming only. 0/unset = off in code. The shipped example config sets 10s, but setDefaults does NOT set it, so an existing config inherits 'off'. When it fires, the model is cooled down for 5 minutes and the chain moves on. Reasoning chunks restart the timer.",
+      "action": "Set explicitly if desired. Tradeoff: slow but working free models can be dropped; see docs/first-token-timeout.md."
+    },
+    {
+      "versions": "v0.1.11+",
+      "type": "semantics change (same key)",
+      "key": "fallback.max_attempts",
+      "change": "0 now means unlimited attempts (try every ranked model); negative values fall back to the default 5. Before, 0 was not a documented unlimited mode.",
+      "action": "Keep 5 (default) unless you want exhaustive walking; fallback.request_timeout (default 90s) still bounds the whole request."
+    },
+    {
+      "versions": "v0.1.9+",
+      "type": "behavior change on existing keys",
+      "key": "discovery.free_markers, discovery.free_detect_field, discovery.free_detect_value",
+      "change": "These provider fields existed in the schema in v0.1.6 but the generic scanner ignored them and marked every listed model free. From v0.1.9 (PRs #34/#39) the generic scanner applies them: model ID suffix match for free_markers, dot-path field equality for free_detect_field/free_detect_value. Shipped configs gained discovery blocks for kilo-gateway (isFree=true), routeway (:free), requesty (input_price=0), api-airforce (tier=free) and new unorouter (:free).",
+      "action": "Rescan after upgrade. An old v0.1.6 catalog may contain paid models marked is_free=true for mixed gateways; a rescan removes them. Review any mixed provider you enable and set one of these knobs."
+    },
+    {
+      "versions": "v0.1.9+",
+      "type": "behavior/data change",
+      "key": "catalog metadata (OpenRouter supported_parameters)",
+      "change": "The OpenRouter scanner now stores supported_parameters in catalog entry metadata so the tool-calling filter can decide. A catalog written by v0.1.6 has no such metadata, so tool-calling filter sees every OpenRouter model as 'unknown'.",
+      "action": "Rescan to populate metadata. With unknown: drop, an old catalog would drop all OpenRouter models for tool requests."
+    },
+    {
+      "versions": "v0.1.9 / v0.1.11",
+      "type": "new optional nested strategy options",
+      "key": "proxy.strategy_overrides.long_context.small_prompt_quality_first (bool) and small_prompt_threshold (int tokens)",
+      "change": "v0.1.11 changed long_context to rank by prompt+reply fit and added these opt-in knobs. Both default off; existing strategy_overrides maps keep working.",
+      "action": "No action required. Optionally add under the existing strategy_overrides map."
+    },
+    {
+      "versions": "v0.1.9 (shipped config only)",
+      "type": "default value change in configs/config.example.yaml",
+      "key": "providers[].enabled",
+      "change": "mistral, cerebras, github-models, nvidia-nim and huggingface flipped enabled false -> true in the bundled example. All are key-gated (api_key_env), so they stay idle without a key. New provider unorouter added with enabled: true and api_key_env UNOROUTER_API_KEY.",
+      "action": "Only relevant if you use/copy the bundled example config. An existing user config is unaffected."
+    },
+    {
+      "versions": "v0.1.9+ (catalog options)",
+      "type": "unchanged",
+      "key": "catalog.path, catalog.enriched_path, catalog.max_age_hours, catalog.auto_scan_on_start, catalog.git_sync.*",
+      "change": "No schema changes to catalog options between v0.1.6 and v0.1.13. The catalog JSON schema also stayed version 1 with the same entry fields.",
+      "action": "No migration needed. Only rescan for content changes."
+    },
+    {
+      "versions": "v0.1.6 -> v0.1.13",
+      "type": "no removed or renamed keys",
+      "key": "(all)",
+      "change": "The diff of pkg/config/config.go and pkg/config/provider.go shows only additions (proxy.allow_no_auth, proxy.filters, fallback.first_token_timeout) and no removed or renamed mapstructure keys. all v0.1.6 keys still parse.",
+      "action": "None."
+    },
+    {
+      "versions": "v0.1.8+ / v0.1.9+ / v0.1.11+ / v0.1.13+",
+      "type": "behavior changes (no config key)",
+      "key": "(runtime)",
+      "change": "Streaming changed from buffered to pass-through in v0.1.8; a mid-stream break now ends with a stream_interrupted SSE error and cannot fail over. v0.1.9 restricted the response cache (no tools, temperature>0, n>1; 16 MB caps). v0.1.11 added the stream_interrupted flag and max_attempts=0. v0.1.13 added OpenRouter daily-quota pausing and a 30 s floor on hint-less 429s.",
+      "action": "Expect different streaming/caching/retry behavior; no config change required."
+    }
+  ],
+  "zero_cost_enforcement": {
+    "summary": "The router routes only models present in its catalog with is_free=true. There is no runtime price lookup and no live provider pricing API call. Free/paid classification happens at scan time. The catalog is the single source of truth.",
+    "runtime_guards": [
+      "catalog.Catalog.FreeEntries() returns only entries with IsFree && IsChatModel(model_id).",
+      "Every strategy's Rank() skips entries where !e.IsFree (adaptive, performance, speed, volume, balanced, small, tiny, coding, long_context, similar, parallel, reliable, economical).",
+      "catalogSnapshot.free is built once from FreeEntries(), and the fallback chain ranks only that slice.",
+      "Direct model requests use matchEntry(), which returns false when !e.IsFree; a model absent from the free catalog gets HTTP 404 'model %q not found in free catalog'.",
+      "If filters remove every candidate, the result is HTTP 400 no_model_fits_request (no paid fallback).",
+      "If every free model fails, the result is HTTP 503 with X-Proxy-Exhausted: true and Retry-After, never a paid model.",
+      "A provider with api_key_env set but no key is skipped entirely at routing time (findProviderCfg requires Enabled && !MissingKey)."
+    ],
+    "discovery_knobs": {
+      "free_markers": "List of model-ID suffixes treated as free, e.g. [\":free\"]. Case-insensitive suffix match.",
+      "free_detect_field + free_detect_value": "Dot-path field in each /models entry that must equal the value, e.g. isFree=true, tier=free, input_price=0.",
+      "all_free": "Documentation only. The scanner does not read this field (verified: no code reads Discovery.AllFree).",
+      "probe_for_free": "Documentation only for the generic scanner; not used.",
+      "tier_type": "\"free\" or \"credit\". Does not exclude a model: credit-tier entries are still IsFree=true and routable; economical ranks them last. So 'free' here includes free monthly credits, not only strictly zero-cost tiers.",
+      "blocklist": "catalog.json blocklist of \"provider_id/model_id\" pairs, preserved across scans and filtered after every scan. Permanent exclusion.",
+      "probe": "`free-llm-scan probe` re-tests entries flagged needs_reverification; a 402/403 response flips IsFree=false. 429 keeps it free ('might be rate-limited, not paid')."
+    },
+    "fail_closed_analysis": {
+      "does_it_fail_closed_on_unknown_pricing": "No, not in the sense of a runtime pricing check. Unknown pricing at discovery time is treated as FREE for any generic provider that has no free_markers/free_detect_field: the generic scanner marks every listed model is_free=true.",
+      "what_does_fail_closed": "Routing fails closed once the catalog is wrong-free: only is_free entries are considered, so a model that is not in the catalog is never sent upstream (404/400/503 instead). Missing keys also fail closed (provider skipped).",
+      "risk": "Enable a mixed gateway without a detection knob and the scanner will catalog its paid models as free; those models become routable and spend money. Upstream calls this out explicitly."
+    },
+    "quotes": {
+      "README": [
+        "\"Small enough to live on a $10 board next to your agent, fast enough that you never notice it, and strict about what counts as free.\"",
+        "\"Official free tiers only | The API keys providers hand out. No OAuth tricks, no reused consumer sessions, no credit card.\"",
+        "\"About 25 more providers ship disabled ... For a gateway that mixes free and paid models, set discovery.free_markers (an ID suffix such as :free) or discovery.free_detect_field / free_detect_value (a field such as isFree), so that only its free models are cataloged.\""
+      ],
+      "configs/config.example.yaml": [
+        "\"Every other provider uses the generic /models scan. Without free_markers or free_detect_field it marks ALL listed models as free. Providers tagged \\\"mixed\\\" below also sell paid models: set one of those knobs, or run `free-llm-scan update` and prune the catalog, before enabling them.\"",
+        "\"A provider whose api_key_env has no key is skipped at routing time, so enabling one by mistake is harmless: enabled: true with api_key_env acts as \\\"enabled when the key is set\\\".\""
+      ],
+      "pkg/scan/generic.go comment": "\"This matters for gateways whose /models listing mixes free and paid models (Kilo: 471 listed, 16 free): without detection the scanner would catalog paid models as free and the fallback chain would spend money.\"",
+      "OpenRouter rule": "OpenRouter entries count as free when pricing.prompt == \"0\" AND pricing.completion == \"0\", OR when the model ID ends in \":free\" (either condition is sufficient in the v0.1.13 scanner)."
+    }
+  },
+  "keyless_provider_config": {
+    "supported": true,
+    "mechanism": "A provider is keyless when both api_key_env and api_key are empty. ProviderConfig.MissingKey() is then false (it only returns true when api_key_env is set and no key is found), AllKeys() is empty, and the fallback chain still creates one key slot. ResolvedAuth() returns the value \"Bearer \", and both the proxy and the scanner explicitly skip setting the Authorization header when the value is empty or exactly \"Bearer \" (pkg/proxy/fallback.go, pkg/scan/prober.go, pkg/scan/scanner.go).",
+    "critical_requirement": "Setting enabled: true is NOT enough while api_key_env is still present. With api_key_env: OVH_AI_ENDPOINTS_ACCESS_TOKEN and no key, the provider is treated as 'enabled when the key is set' and is skipped at routing time. Verified live: startup logged 'providers skipped (no API key): ovh-ai' and 'providers ready:' was empty. You must remove or blank api_key_env.",
+    "recommended_ovh_config": {
+      "yaml": "providers:\n  - id: ovh-ai\n    name: \"OVH AI Endpoints\"\n    base_url: \"https://oai.endpoints.kepler.ai.cloud.ovh.net/v1\"\n    enabled: true\n    priority: 20\n    timeout: \"30s\"\n    tier_type: \"free\"\n    # api_key_env intentionally omitted/blank: any Authorization header is treated as a paid OVH token\n    discovery:\n      models_endpoint: \"/models\"",
+      "explanation": "No api_key, no api_key_env. Do not use a placeholder such as api_key: \"ollama\" (as the local-server examples do), because OVH treats any Authorization header as an auth attempt. Verified: a bogus 'Authorization: Bearer dummy' returns HTTP 403 'authentication failed', while the same requests with no header return HTTP 200."
+    },
+    "ovh_specifics": {
+      "free_access": "Anonymous access with no API key. The repo comments say 'The free access is anonymous; a key switches you to pay-as-you-go, so enable this only if you accept that, or leave the key unset and call it unauthenticated.' and 'Beta. Anonymous/free: 2 RPM per IP per model. With a key: 400 RPM, pay-as-you-go.'",
+      "discovery_settings": "models_endpoint: /models is enough. Do NOT set free_markers/free_detect_field: OVH's /models listing returns per-model pricing (prompt/completion values), but the anonymous tier serves the models without charge, and all returned models are treated as free by the generic scanner. all_free is documentation-only, so adding it changes nothing.",
+      "tier_type": "free (the only meaningful value here).",
+      "verified_live": "2026-12-06: GET https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/models returned HTTP 200 with 33 models and pricing/context_length fields, no auth header. Anonymous POST /v1/chat/completions returned HTTP 200 for gpt-oss-20b, Meta-Llama-3_3-70B-Instruct and Mistral-Small-3.2-24B-Instruct-2506. A v0.1.13 keyless scan produced 22 entries, and the extracted v0.1.13 proxy served a request with HTTP 200 and X-Used-Model, with no Authorization header."
+    },
+    "caveats": [
+      "Never put the OVH token in api_key or api_key_env for a free/keyless deployment: the request becomes authenticated and billed.",
+      "Keep the token out of the service environment/.env too, in case someone later restores api_key_env.",
+      "The bundled v0.1.13 catalog contains 22 ovh-ai entries including stable-diffusion-xl-base-v10, which is not filtered by IsChatModel (no 'image'/'diffusion' pattern). It can be ranked and fail; add it to the catalog blocklist if the noise matters.",
+      "OVH model IDs appear volatile. In one live test the proxy requested gpt-oss-20b and OVH returned a completion whose model field was Qwen2.5-VL-72B-Instruct; X-Used-Model reported the returned model. Treat OVH IDs/capabilities as unstable and let fallback handle failures.",
+      "Unknown pricing at scan time is treated as free (see zero_cost_enforcement). OVH is safe because anonymous access is genuinely free; for other keyless/mixed gateways confirm the anonymous/free scope before enabling.",
+      "If OVH ever requires a key for the desired models, the deployment stops being zero-cost; a key switches it to pay-as-you-go."
+    ],
+    "unverified": "OVH's own documentation pages were JavaScript-rendered and could not be parsed for the exact anonymous rate-limit statement; the 2 RPM/IP/model figure comes from the router's config comments, and live behavior (anonymous 200s, 403 with any bad key) was verified directly."
+  },
+  "catalog_scan": {
+    "binary": "free-llm-scan (installed as /usr/bin/free-llm-scan symlink)",
+    "commands": {
+      "full_scan": "free-llm-scan update --config /path/config.yaml [--catalog /path/catalog.json]",
+      "specific_provider_recipe": "free-llm-scan update --keep-unscanned --config /path/scan-ovh.yaml --catalog /path/catalog.json",
+      "probe": "free-llm-scan probe --config ... (re-tests entries with needs_reverification)",
+      "export_md": "free-llm-scan export-md --config ...",
+      "llm_refresh": "free-llm-scan refresh-llm --config ..."
+    },
+    "flags": {
+      "--config, -c": "persistent root flag, config file path",
+      "--catalog": "persistent root flag, overrides catalog.path in the config",
+      "--keep-unscanned": "update flag: carry forward previous entries for every provider that produced zero entries in this scan (missing key, outage, or simply not enabled in this config)",
+      "--all-providers": "update flag: temporarily set enabled=true for every provider in the config, including providers disabled for routing (discovery is read-only). Not a per-provider filter."
+    },
+    "specific_provider_procedure": "There is no --provider flag. To rescan one provider: make a minimal config containing that provider as the only enabled entry (same base_url/discovery settings, api_key_env blank for OVH), point --catalog at the real catalog, and pass --keep-unscanned so all other providers' entries are carried forward. The scan writes the whole catalog, preserving the blocklist and carrying unscanned providers.",
+    "scan_semantics": [
+      "ScanAll iterates providers where Enabled=true, picks a dedicated scanner for openrouter/groq/gemini/huggingface/github-models, and the generic /models scanner for everyone else.",
+      "No API-key check is done: a keyless provider is scanned without an Authorization header.",
+      "Whole-scan context timeout is 2 minutes (cmd/free-llm-scan/main.go).",
+      "The existing catalog is loaded first to preserve its blocklist; then blocklisted entries are removed; then KeepUnscanned runs; then cross-provider family correlation; then an atomic save.",
+      "Scan errors are logged and skipped (provider contributes no entries); --keep-unscanned then preserves its old entries.",
+      "update refuses to run when no providers are configured or all are disabled (unless --all-providers), instead of writing an empty catalog."
+    ],
+    "catalog_json_schema": {
+      "top_level": {
+        "version": "int (1)",
+        "updated_at": "RFC3339 timestamp",
+        "entries": "array of CatalogEntry",
+        "blocklist": "array of 'provider_id/model_id' strings (omitempty)"
+      },
+      "entry_fields": {
+        "provider_id": "provider config id, e.g. ovh-ai",
+        "model_id": "upstream model identifier, e.g. gpt-oss-20b or vendor/model:free",
+        "is_free": "bool; the routing gate. Only true entries are candidates.",
+        "tier_type": "string \"free\" or \"credit\" (default \"free\" when absent in provider config)",
+        "context_window": "int tokens; omitempty (absent when the provider listing has no context_length)",
+        "discovered_at": "RFC3339 timestamp",
+        "last_verified_at": "RFC3339 timestamp (omitempty)",
+        "needs_reverification": "bool (omitempty), set on unexpected 429",
+        "metadata": "provider-specific map (omitempty); OpenRouter stores {\"supported_parameters\": [...]} for the tool-calling filter"
+      }
+    },
+    "verified_run": "Using an extracted v0.1.13 binary with a minimal config (only ovh-ai, no key, catalog at /tmp/flprtest/catalog.json): 'free-llm-scan update --keep-unscanned --config ... --catalog ...' logged 'scan: ovh-ai -> 22 entries' and 'scan: wrote 22 entries', exit 0. This also confirms keyless scanning works.",
+    "caveats": [
+      "A scan run as a different user than the service writes to that user's home (default ~/.free-llm-proxy-router/catalog.json); the running proxy keeps reading its own path.",
+      "The proxy reads the configured catalog path if it exists; otherwise it falls back to the bundled /usr/lib/.../configs/catalog.json. After upgrade, a scan is required to refresh an existing user catalog.",
+      "--keep-unscanned keeps entries for providers that returned nothing, so it also preserves genuinely-dead providers; prune when needed.",
+      "Catalog entries are not filtered by provider enabled state at load time, so /v1/models can list models of disabled providers; routing skips them via findProviderCfg."
+    ]
+  },
+  "strategy_aliases": {
+    "request_model_resolution": "In handleChatCompletions: (1) if the model string matches a configured agent profile name, apply its defaults/overrides and resolve its pinned model or strategy; (2) if it matches a registered strategy name, use that strategy; (3) otherwise treat it as a specific model ID (exact match or provider/model); (4) 'auto' or empty means use proxy.strategy.",
+    "auto": "\"auto\" is not a registered strategy. It means 'use the configured proxy.strategy', which defaults to \"adaptive\" and can be changed in config or with --strategy. So auto == adaptive only while proxy.strategy is adaptive.",
+    "adaptive": "A real registered strategy: reliability-weighted ranking combining measured success rate, provider speed score and model parameter tier.",
+    "registered_strategies": {
+      "adaptive": "reliability-weighted ranking that adjusts over time (default behind auto)",
+      "performance": "largest model available",
+      "speed": "fastest providers first",
+      "volume": "highest daily request limits",
+      "balanced": "14-79B models",
+      "small": "3-13B models",
+      "tiny": "under 3B models",
+      "coding": "models with code capability",
+      "long_context": "largest context window first; optional small-prompt quality-first ranking via strategy_overrides",
+      "similar": "same model family as proxy.similar.model_family",
+      "parallel": "fastest model of each of the fan_out fastest providers, tried in sequence (default fan_out 3)",
+      "reliable": "highest measured success rate",
+      "economical": "recharging free tiers before credit-based tiers"
+    },
+    "strategies_not_registered": [
+      "auto (resolved to proxy.strategy before strategy lookup)",
+      "any name not in the registry: the model string is treated as a specific model ID, and if it is not in the free catalog the request gets HTTP 404 model_not_found",
+      "an unknown strategy name can only appear from a bad proxy.strategy or agent-profile strategy setting; executeStrategyChain then logs it and falls back to adaptive"
+    ],
+    "v1_models_endpoint": {
+      "method_path": "GET /v1/models",
+      "contents_order": "1) 'auto'; 2) every registered strategy name sorted alphabetically; 3) every agent profile name sorted; 4) every free catalog model ID, deduplicated by ID, with owned_by set to the first provider in catalog order.",
+      "shape": "{\"object\":\"list\",\"data\":[{\"id\":...,\"object\":\"model\",\"created\":0,\"owned_by\":...}]}",
+      "auth": "All routes, including /v1/models and /health, are wrapped by authMiddleware. When proxy.auth_token is set, every request must send 'Authorization: Bearer <token>' (or the raw token).",
+      "caveat": "The listing is catalog-wide, not filtered by provider enabled/key state, so it can include models that will be skipped at routing time."
+    },
+    "x_used_model": {
+      "header": "X-Used-Model",
+      "buffered_responses": "Set to the 'model' field parsed from the upstream JSON response body (the model that actually answered). If the provider omits model, the header is omitted.",
+      "streaming_responses": "Set to the first SSE chunk's 'model' field seen while peeking before commit; omitted if no chunk carries a model.",
+      "openrouter": "OpenRouter may answer with a different model than requested (models[] fallback); the header and usage accounting use the returned model, except the special router openrouter/free which is tracked as itself.",
+      "cache": "On X-Cache: HIT the cached body is returned without X-Used-Model (the cache stores only the response body).",
+      "failure_headers": "On exhaustion: HTTP 503 + X-Proxy-Exhausted: true + Retry-After. On an unknown/unfree direct model: HTTP 404 model_not_found. On filters leaving nothing: HTTP 400 no_model_fits_request."
+    }
+  },
+  "upgrade_caveats": [
+    {
+      "severity": "blocking",
+      "caveat": "Non-loopback host without a token now refuses to start (v0.1.11). If the LXC service binds 0.0.0.0 and has no auth_token, v0.1.13 exits with an error. Fix before restart: set proxy.auth_token or PROXY_AUTH_TOKEN, or add proxy.allow_no_auth: true / --allow-no-auth."
+    },
+    {
+      "severity": "blocking for clients",
+      "caveat": "Once a token is set, every endpoint requires it, including GET /v1/models and GET /health, not just chat. Clients must send 'Authorization: Bearer <token>' (raw token also accepted). Update the LXC's consumers accordingly."
+    },
+    {
+      "severity": "operational",
+      "caveat": "The .deb ships no systemd unit and no maintainer scripts. dpkg -i will not stop, start or restart the running proxy; the old process keeps serving the old binary until your own unit is restarted. Plan a restart window."
+    },
+    {
+      "severity": "operational",
+      "caveat": "SIGTERM triggers a graceful drain of in-flight requests for up to 30 seconds (second signal forces). Set the unit's TimeoutStopSec above 30s so systemd does not SIGKILL mid-stream."
+    },
+    {
+      "severity": "config",
+      "caveat": "No automatic config migration. Merge the new optional keys yourself: proxy.allow_no_auth, proxy.filters, fallback.first_token_timeout. Do not blindly replace your config with the new bundled example: it sets first_token_timeout: 10s, enables five more key-gated providers, and adds filters."
+    },
+    {
+      "severity": "config",
+      "caveat": "proxy.host and proxy.auth_token changes are not applied by hot reload (the listener and auth middleware are built at Start). Restart the process after changing them."
+    },
+    {
+      "severity": "catalog",
+      "caveat": "Rescan the catalog after upgrading. v0.1.6 ignored free_markers/free_detect_field, so an old catalog may contain paid models marked free on mixed gateways. v0.1.6 also did not store OpenRouter supported_parameters, so the new tool-calling filter sees old entries as unknown."
+    },
+    {
+      "severity": "catalog",
+      "caveat": "After a rescan, models that were wrongly cataloged free disappear. Any pinned agent-profile model or client that used one now gets HTTP 404 'model ... not found in free catalog'. Check profiles pins such as groq/openai/gpt-oss-120b."
+    },
+    {
+      "severity": "behavior",
+      "caveat": "Streaming changed from buffered (v0.1.6) to provider SSE pass-through (v0.1.8+). Clients get tokens earlier, but a break after the first token cannot fail over; the stream ends with a stream_interrupted SSE error event."
+    },
+    {
+      "severity": "behavior",
+      "caveat": "The response cache is stricter from v0.1.9: requests with tools/functions, temperature > 0 or n > 1 are never cached, answers over 1 MB are not cached, and the cache is capped at 16 MB. Cache hit rate may drop versus v0.1.6."
+    },
+    {
+      "severity": "behavior",
+      "caveat": "fallback.first_token_timeout is off unless set (setDefaults does not set it), even though the example config uses 10s. If you want stalled streams to fail over, set it deliberately; 10s can drop slow but working free models, and the dropped model is cooled down for 5 minutes."
+    },
+    {
+      "severity": "behavior",
+      "caveat": "fallback.max_attempts: 0 now means unlimited; ensure request_timeout (default 90s) is set so a request cannot walk the entire catalog indefinitely."
+    },
+    {
+      "severity": "behavior",
+      "caveat": "429 handling is slower but stickier: a hint-less 429 cools a model for at least 30s (v0.1.13), and a spent OpenRouter daily free quota pauses every OpenRouter model on that key until 00:00 UTC. Fewer retries, but also fewer wasted attempts."
+    },
+    {
+      "severity": "state",
+      "caveat": "usage.json and reliability.json formats are unchanged between v0.1.6 and v0.1.13 (only gofmt changes), so they can be kept. Still back up ~/.free-llm-proxy-router before upgrading."
+    },
+    {
+      "severity": "packaging",
+      "caveat": "The package overwrites /usr/lib/free-llm-proxy-router/configs/config.example.yaml and configs/catalog.json. User config under /etc or ~/.free-llm-proxy-router is untouched. If you had edited the bundled example in place, those edits are lost."
+    },
+    {
+      "severity": "environment",
+      "caveat": "Debian 13 LXC is fine: static CGO_ENABLED=0 binaries, no runtime dependencies. Choose amd64 or arm64 to match the container. The package installs and runs without systemd, but you must supervise the process yourself if the container has no systemd."
+    },
+    {
+      "severity": "perf",
+      "caveat": "v0.1.13 pre-resolves provider DNS on start and reload, but only helps if the container has a caching resolver (systemd-resolved, dnsmasq, unbound). Without one, the first request still does a full lookup."
+    }
+  ],
+  "sources": [
+    "https://github.com/kaiser-data/free-llm-proxy-router",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/README.md",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/configs/config.example.yaml",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/.env.example",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/.goreleaser.yaml",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/scripts/install.sh",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/config/config.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/config/provider.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/config/datafile.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/scan/generic.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/scan/scanner.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/scan/openrouter.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/catalog/catalog.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/catalog/store.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/proxy/server.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/proxy/fallback.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/proxy/upstream_stream.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/proxy/cache.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/proxy/middleware.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/strategy/registry.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/strategy/filter.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/pkg/strategy/adaptive.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/cmd/free-llm-scan/main.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/cmd/free-llm-proxy/main.go",
+    "https://github.com/kaiser-data/free-llm-proxy-router/blob/v0.1.13/docs/first-token-timeout.md",
+    "https://api.github.com/repos/kaiser-data/free-llm-proxy-router/releases?per_page=20",
+    "https://github.com/kaiser-data/free-llm-proxy-router/releases/download/v0.1.13/free-llm-proxy-router_0.1.13_amd64.deb",
+    "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/models",
+    "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions"
+  ]
+}
