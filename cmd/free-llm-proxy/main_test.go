@@ -53,3 +53,29 @@ func TestRescanCatalog_FailedProviderKeepsPreviousEntries(t *testing.T) {
 		t.Errorf("mistral scan failed, its previous entries must be kept: %v", have)
 	}
 }
+
+func TestRescanCatalogDropsRemovedFreeGatewayRoutes(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":[{"id":"vendor/model:free","pricing":{"prompt":"0","completion":"0.02"}}]}`))
+	}))
+	defer upstream.Close()
+
+	path := filepath.Join(t.TempDir(), "catalog.json")
+	old := &catalog.Catalog{Entries: []catalog.CatalogEntry{
+		{ProviderID: "kilo-gateway", ModelID: "vendor/model:free", IsFree: true},
+	}}
+	if err := catalog.Save(old, path); err != nil {
+		t.Fatal(err)
+	}
+	providers := []config.ProviderConfig{{ID: "kilo-gateway", BaseURL: upstream.URL, Enabled: true}}
+	if err := rescanCatalog(context.Background(), providers, path); err != nil {
+		t.Fatal(err)
+	}
+	current, err := catalog.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(current.Entries) != 0 {
+		t.Fatalf("previous pricing survived a successful scan: %+v", current.Entries)
+	}
+}

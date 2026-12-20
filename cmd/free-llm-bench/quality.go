@@ -175,8 +175,8 @@ func (o *qualityOptions) run(cmd *cobra.Command, args []string) error {
 		if verdict := approval.EvaluateProvider(&providerCfg, true, cfg.Proxy.CommercialUse, cfg.Proxy.RequireNoTraining); !verdict.Allowed {
 			return fmt.Errorf("qualification blocked: %s (%s)", verdict.Status, verdict.Reason)
 		}
-		if !e.IsFree || e.TierType == "credit" || approval.IsDynamicRouterModel(e.ModelID) {
-			return fmt.Errorf("qualification requires an explicitly free, fixed model")
+		if verdict := approval.EvaluateFreeModel(*e, time.Now()); !verdict.Allowed {
+			return fmt.Errorf("qualification blocked: %s (%s)", verdict.Status, verdict.Reason)
 		}
 		entry = *e
 		binding = approval.BindingFor(providerCfg, entry)

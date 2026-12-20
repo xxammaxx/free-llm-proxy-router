@@ -208,6 +208,30 @@ func ExplicitFreePrices(prices map[string]any) bool {
 	return true
 }
 
+// EvaluateFreeModel applies the catalog checks shared by routing and
+// qualification. A model's price and identity must be specific to the route.
+func EvaluateFreeModel(entry catalog.CatalogEntry, now time.Time) ProviderVerdict {
+	if IsDynamicRouterModel(entry.ModelID) {
+		return ProviderVerdict{Status: StatusUntested, Reason: "dynamic router model has no fixed identity"}
+	}
+	if !entry.IsFree || strings.EqualFold(entry.TierType, "credit") {
+		return ProviderVerdict{Status: StatusCostRisk, Reason: "catalog entry is not explicitly free"}
+	}
+	if entry.NeedsReverification {
+		return ProviderVerdict{Status: StatusRevalidationRequired, Reason: "catalog entry needs revalidation"}
+	}
+	if entry.ProviderID == "openrouter" || entry.ProviderID == "kilo-gateway" {
+		prices, _ := entry.Metadata["pricing"].(map[string]any)
+		if !strings.HasSuffix(entry.ModelID, ":free") || strings.HasPrefix(entry.ModelID, "~") || !ExplicitFreePrices(prices) {
+			return ProviderVerdict{Status: StatusCostRisk, Reason: "gateway requires an explicit :free model with zero prices"}
+		}
+		if entry.LastVerifiedAt.IsZero() || entry.LastVerifiedAt.After(now) || now.Sub(entry.LastVerifiedAt) > 24*time.Hour {
+			return ProviderVerdict{Status: StatusRevalidationRequired, Reason: "gateway catalog pricing must be refreshed"}
+		}
+	}
+	return ProviderVerdict{Allowed: true}
+}
+
 // IsDynamicRouterModel reports whether a model ID is a provider-side router
 // that chooses the actual model itself. Such models must not be used for
 // development work in strict mode: the model that actually answered is not

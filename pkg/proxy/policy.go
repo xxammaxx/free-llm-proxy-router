@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"strings"
 	"sync"
 	"time"
 
@@ -59,17 +58,8 @@ func (g *Gate) CheckEntry(p *config.ProviderConfig, e catalog.CatalogEntry, now 
 		}
 	}
 	if g.ZeroCost {
-		if !e.IsFree || e.TierType == "credit" {
-			return gateVerdict{Status: approval.StatusCostRisk, Reason: "catalog entry is not explicitly free"}
-		}
-		if p.ID == "openrouter" || p.ID == "kilo-gateway" {
-			prices, _ := e.Metadata["pricing"].(map[string]any)
-			if !strings.HasSuffix(e.ModelID, ":free") || strings.HasPrefix(e.ModelID, "~") || !approval.ExplicitFreePrices(prices) {
-				return gateVerdict{Status: approval.StatusCostRisk, Reason: "gateway requires an explicit :free model with zero prices"}
-			}
-			if e.LastVerifiedAt.IsZero() || e.LastVerifiedAt.After(now) || now.Sub(e.LastVerifiedAt) > 24*time.Hour {
-				return gateVerdict{Status: approval.StatusRevalidationRequired, Reason: "gateway catalog pricing must be refreshed"}
-			}
+		if free := approval.EvaluateFreeModel(e, now); !free.Allowed {
+			return gateVerdict{Status: free.Status, Reason: free.Reason}
 		}
 	}
 	if g.RequireApproval {
