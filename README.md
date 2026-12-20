@@ -48,10 +48,10 @@ central development inference endpoint with traceable, benchmark-approved models
   `TOS_RESTRICTED`). No paid fallback, no hidden router models
   (`openrouter/free`, `kilo-auto/free`, `models[]` arrays). See
   [docs/zero-cost-policy.md](docs/zero-cost-policy.md).
-- **Persistent model approval.** Nine states (`UNTESTED`, `BENCHMARK_RUNNING`,
-  `FAILED`, `PASSED`, `REVALIDATION_REQUIRED`, `QUOTA_EXHAUSTED`,
-  `PROVIDER_UNAVAILABLE`, `TOS_RESTRICTED`, `COST_RISK`) bound to provider +
-  model + version/fingerprint + base URL + inference config. Only `PASSED`
+- **Persistent model approval.** Ten states (`UNTESTED`, `BENCHMARK_RUNNING`,
+  `REJECTED`, `QUALIFIED`, `REFERENCE_BLOCKED`, `REVALIDATION_REQUIRED`,
+  `QUOTA_EXHAUSTED`, `PROVIDER_UNAVAILABLE`, `TOS_RESTRICTED`, `COST_RISK`) bound to provider +
+  model + version/fingerprint + base URL + inference config. Only `QUALIFIED`
   routes; everything else pauses with `503 no_approved_models` (or `403
   model_not_approved` for an explicitly requested blocked model). See
   [docs/model-approval.md](docs/model-approval.md).

@@ -33,7 +33,7 @@ OpenRouter route. [Artificial Analysis comparison](https://artificialanalysis.ai
 | Gemini API / AI Studio | Google's API price table lists free input and output for Hydrogen and Helium. Grounding and other features have distinct billing rules. The unauthenticated catalog returned 403. | Google's terms restrict making API clients available to EEA users to Paid Services. No project entitlement or payable integration was opened. |
 | NVIDIA NIM | Hosted API Trial terms limit use to trials and exclude production. The DeepSeek V4.1 Flash catalog entry marks its free endpoint deprecated. The unauthenticated catalog returned 33 entries, including MiniMax M3.1 Flash, Kimi K3.1 Pro, GLM-5.3 Flash, Nemotron 3 Ultra and several 3.5 variants. | No production entitlement established for the named DeepSeek, Kimi, MiniMax, GLM or Nemotron candidates. |
 | OpenRouter | Public catalog HTTP 200. It returned 14 `:free` IDs with zero input and output prices, including GLM-5.3, Nemotron 3 Ultra and two Gemma 4 variants. Two of those 14 IDs start with `~` and are excluded by the routing policy. No free ERNIE-5.5 Flash ID appeared. | No qualified upstream variant. The published low-credit tier is 20 RPM and 50 requests/day. Account limits were not read. |
-| Kilo AI Gateway | Public catalog HTTP 200. Official anonymous access is limited to free models under an IP-scoped shared quota. One anonymous synthetic request per model produced HTTP 429 for Intellect 4 and HTTP 400 for Nemotron 3 Ultra. | No successful inference, no confirmed 200 requests/hour, and no resolved upstream privacy or quality evidence. |
+| Kilo AI Gateway | Public catalog HTTP 200. Official anonymous access is limited to free models under an IP-scoped shared quota. Anonymous synthetic probes produced HTTP 429 for Intellect 4 and HTTP 400 for Nemotron 3 Ultra. A later Intellect 4 tool-call probe also returned HTTP 429. | No successful inference, no confirmed 200 requests/hour, and no resolved upstream privacy or quality evidence. |
 | OpenCode Console / Zen | Public `/zen/v1/models` returned HTTP 200 to curl and 403 to a Python client in a repeated check. The official catalog marks inputs and outputs free for several routes, including DeepSeek V4.1 Flash 1214 Free. The documented chat and Responses endpoints differ. The DeepSeek promotion is time-limited, with zero retention and no training stated for that route. | No authorized account-level entitlement verified. Muse Ember uses Responses, which this router build does not expose as an upstream adapter. No route has qualifying results. |
 
 Sources: [Google pricing](https://aistudio.google.com/docs/pricing#gemini-4-hydrogen),
@@ -106,9 +106,10 @@ and health paths. The Models and management checks were also performed from
 one other tailnet computer. Three peer devices responded to Tailscale ping.
 Ping alone does not establish access to the inference API.
 
-The source changes require their own deployment and authenticated acceptance
-test. A reboot, production credentials, successful external coding task,
-cross-host parallel inference and independent review were not verified.
+The installed host binary reports a modified build of revision `77e0fcb`.
+The source changes require deployment by a host administrator and authenticated
+acceptance tests. A reboot, authenticated remote inference, a successful
+external coding task and independent review remain open.
 
 An isolated local instance of the new router returned HTTP 200 on liveness,
 HTTP 401 for a missing inference token, an empty authorized OpenAI model
@@ -145,3 +146,10 @@ The example keeps existing provider choices intact. The demonstration uses the
 `free-llm-router/auto` selector and caps the client context conservatively until
 a qualified model's limits are known.
 [OpenCode provider configuration](https://opencode.ai/docs/providers/#custom)
+
+The mock transport suite passed with OpenCode, Oh My Pi and Pi. The AppBlueprint
+HTTP contract passed through Node. Four simultaneous authenticated completions
+through the local mock returned distinct request IDs. Codex CLI requires a
+Responses adapter for a custom provider and could not use this chat endpoint.
+These results cover transport with a local test fixture. No external model
+was qualified by them.
