@@ -220,37 +220,45 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	mux := http.NewServeMux()
 
-	// OpenAI-compatible routes
-	mux.HandleFunc("/v1/chat/completions", s.handleChatCompletions)
-	mux.HandleFunc("/v1/models", s.handleModels)
-	mux.HandleFunc("/v1/completions", s.handleCompletions)
-	// Health check
-	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(`{"status":"ok"}`))
+	// Liveness is safe to expose alongside the inference listener.
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
-	// Machine-readable management API and lightweight web UI.
-	mux.HandleFunc("/api/v1/status", s.handleAPIStatus)
-	mux.HandleFunc("/api/v1/providers", s.handleAPIProviders)
-	mux.HandleFunc("/api/v1/models", s.handleAPIModels)
-	mux.HandleFunc("/api/v1/approvals", s.handleAPIApprovals)
-	mux.HandleFunc("/api/v1/approvals/history", s.handleAPIApprovalHistory)
-	mux.HandleFunc("/api/v1/quotas", s.handleAPIQuotas)
-	mux.HandleFunc("/api/v1/benchmarks", s.handleAPIBenchmarks)
-	mux.HandleFunc("/api/v1/provenance", s.handleAPIProvenance)
-	mux.HandleFunc("/api/v1/provenance/actions", s.handleAPIProvenanceActions)
-	mux.HandleFunc("/api/v1/errors", s.handleAPIErrors)
-	mux.HandleFunc("/api/v1/agents", s.handleAPIAgents)
-	mux.HandleFunc("/api/v1/open-actions", s.handleAPIOpenActions)
-	mux.HandleFunc("/ui", s.handleUI)
-	mux.HandleFunc("/ui/", s.handleUI)
+
+	inference := http.NewServeMux()
+	inference.HandleFunc("/v1/chat/completions", s.handleChatCompletions)
+	inference.HandleFunc("/v1/models", s.handleModels)
+	inference.HandleFunc("/v1/completions", s.handleCompletions)
+	mux.Handle("/v1/", authMiddleware(cfg.Proxy.AuthToken, inference))
+
+	admin := http.NewServeMux()
+	admin.HandleFunc("/api/v1/status", s.handleAPIStatus)
+	admin.HandleFunc("/api/v1/providers", s.handleAPIProviders)
+	admin.HandleFunc("/api/v1/models", s.handleAPIModels)
+	admin.HandleFunc("/api/v1/approvals", s.handleAPIApprovals)
+	admin.HandleFunc("/api/v1/approvals/history", s.handleAPIApprovalHistory)
+	admin.HandleFunc("/api/v1/quotas", s.handleAPIQuotas)
+	admin.HandleFunc("/api/v1/benchmarks", s.handleAPIBenchmarks)
+	admin.HandleFunc("/api/v1/provenance", s.handleAPIProvenance)
+	admin.HandleFunc("/api/v1/provenance/actions", s.handleAPIProvenanceActions)
+	admin.HandleFunc("/api/v1/errors", s.handleAPIErrors)
+	admin.HandleFunc("/api/v1/agents", s.handleAPIAgents)
+	admin.HandleFunc("/api/v1/open-actions", s.handleAPIOpenActions)
+	if cfg.Proxy.AdminToken != "" && cfg.Proxy.AdminToken == cfg.Proxy.AuthToken {
+		return fmt.Errorf("proxy.admin_token must differ from proxy.auth_token")
+	}
+	if cfg.Proxy.AdminToken != "" {
+		protected := authMiddleware(cfg.Proxy.AdminToken, admin)
+		mux.Handle("/api/v1/", protected)
+		mux.HandleFunc("/ui", s.handleUI)
+		mux.HandleFunc("/ui/", s.handleUI)
+	}
 
 	var handler http.Handler = mux
 	if logRequests(cfg.Proxy.LogLevel) {
 		handler = loggingMiddleware(handler)
 	}
 	handler = recoveryMiddleware(handler)
-	handler = authMiddleware(cfg.Proxy.AuthToken, handler)
 
 	s.httpServer = &http.Server{
 		Addr:         net.JoinHostPort(cfg.Proxy.Host, strconv.Itoa(cfg.Proxy.Port)),
@@ -423,17 +431,16 @@ func (s *Server) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	if traceID == "" {
 		traceID = newTraceID()
 	}
-	trace := newRequestTrace(traceID, provenance.ContextFromRequest(r), req.Model, extractReasoningConfig(raw))
+	trace := newRequestTrace(traceID, provenance.ContextFromRequest(r), req.Model, nil)
 	w.Header().Set("X-Request-Id", trace.ID)
-	if conf.gate != nil && conf.gate.Approval != nil {
-		if err := conf.gate.Approval.ReloadIfChanged(); err != nil {
-			log.Printf("approval store reload failed (keeping previous state): %v", err)
-		}
-	}
 	defer s.flushTrace(conf, trace)
+	if !s.approvalStoreReady(w, conf) {
+		trace.Finish("approval_store_unavailable", http.StatusServiceUnavailable, "")
+		return
+	}
 
 	// Check cache for non-streaming requests that ask for a repeatable answer.
-	useCache := !req.Stream && cacheable(raw)
+	useCache := !conf.gate.Strict() && !req.Stream && cacheable(raw)
 	if useCache {
 		if cached := s.cache.Get(raw); cached != nil {
 			w.Header().Set("Content-Type", "application/json")
@@ -546,8 +553,7 @@ func (s *Server) serveDirectModel(w http.ResponseWriter, r *http.Request, conf *
 			resp := res.resp
 			if resp.stream != nil {
 				applyTraceHeaders(w, trace, resp)
-				trace.Finish("streaming", resp.StatusCode, "")
-				writeUpstreamStream(w, resp)
+				writeTracedUpstreamStream(w, resp, trace)
 				return
 			}
 			if req.Stream {
@@ -692,8 +698,7 @@ func (s *Server) executeStrategyChain(w http.ResponseWriter, r *http.Request, co
 
 	if resp.stream != nil {
 		applyTraceHeaders(w, trace, resp)
-		trace.Finish("streaming", resp.StatusCode, "")
-		writeUpstreamStream(w, resp)
+		writeTracedUpstreamStream(w, resp, trace)
 		return
 	}
 	if req.Stream && resp.StatusCode == http.StatusOK {
@@ -703,7 +708,7 @@ func (s *Server) executeStrategyChain(w http.ResponseWriter, r *http.Request, co
 		return
 	}
 
-	if !req.Stream && resp.StatusCode == http.StatusOK && !resp.Truncated && cacheable(raw) {
+	if !conf.gate.Strict() && !req.Stream && resp.StatusCode == http.StatusOK && !resp.Truncated && cacheable(raw) {
 		s.cache.Set(raw, resp.Body)
 	}
 
@@ -717,6 +722,16 @@ func (s *Server) executeStrategyChain(w http.ResponseWriter, r *http.Request, co
 	}
 	w.WriteHeader(resp.StatusCode)
 	w.Write(resp.Body)
+}
+
+func writeTracedUpstreamStream(w http.ResponseWriter, resp *Response, trace *Trace) {
+	err := writeUpstreamStream(w, resp)
+	trace.setUsage(resp.stream.usage)
+	if err != nil {
+		trace.Finish("stream_interrupted", resp.StatusCode, "upstream stream ended before completion")
+		return
+	}
+	trace.Finish("success_sse", resp.StatusCode, "")
 }
 
 // applyTraceHeaders exposes the actually used provider/model and approval
@@ -757,13 +772,29 @@ func copyUpstreamHeaders(dst, src http.Header) {
 	}
 }
 
+func (s *Server) approvalStoreReady(w http.ResponseWriter, st *configState) bool {
+	if st == nil || st.gate == nil || !st.gate.RequireApproval || st.gate.Approval == nil {
+		return true
+	}
+	if err := st.gate.Approval.ReloadIfChanged(); err != nil {
+		log.Printf("approval store reload failed: %v", err)
+		writeError(w, http.StatusServiceUnavailable, "server_error", "approval_store_unavailable", "model approval state is unavailable")
+		return false
+	}
+	return true
+}
+
 // handleModels lists what a client can put in "model": "auto", the routing
 // strategies, the configured agent profiles, then every free catalog model
 // (deduplicated by ID; owned_by is the first provider serving it). UIs like
 // Open WebUI and Continue only offer IDs that appear here.
 func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 	snap := s.catalog.Load()
-	cfg := s.config()
+	st := s.conf.Load()
+	if !s.approvalStoreReady(w, st) {
+		return
+	}
+	cfg := st.cfg
 	type modelEntry struct {
 		ID             string `json:"id"`
 		Object         string `json:"object"`
@@ -782,43 +813,45 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 		models = append(models, modelEntry{ID: id, Object: "model", OwnedBy: owner})
 	}
 
-	add("auto", "free-llm-proxy-router")
-	if s.strategyReg != nil {
-		names := s.strategyReg.Names()
-		sort.Strings(names)
-		for _, n := range names {
-			add(n, "free-llm-proxy-router")
+	if !st.gate.Strict() {
+		add("auto", "free-llm-proxy-router")
+		if s.strategyReg != nil {
+			names := s.strategyReg.Names()
+			sort.Strings(names)
+			for _, n := range names {
+				add(n, "free-llm-proxy-router")
+			}
+		}
+		if cfg != nil {
+			agents := make([]string, 0, len(cfg.Proxy.Agents))
+			for n := range cfg.Proxy.Agents {
+				agents = append(agents, n)
+			}
+			sort.Strings(agents)
+			for _, n := range agents {
+				add(n, "free-llm-proxy-router")
+			}
 		}
 	}
-	if cfg != nil {
-		agents := make([]string, 0, len(cfg.Proxy.Agents))
-		for n := range cfg.Proxy.Agents {
-			agents = append(agents, n)
-		}
-		sort.Strings(agents)
-		for _, n := range agents {
-			add(n, "free-llm-proxy-router")
-		}
-	}
+
 	if snap != nil {
-		st := s.conf.Load()
 		for _, e := range snap.free {
 			if seen[e.ModelID] {
 				continue
 			}
-			seen[e.ModelID] = true
 			entry := modelEntry{ID: e.ModelID, Object: "model", OwnedBy: e.ProviderID}
 			if st != nil && st.gate != nil {
 				v := st.gate.modelVerdict(st.cfg, e, time.Now())
 				if v.Allowed {
 					entry.ApprovalStatus = string(approval.StatusPassed)
-				} else {
-					entry.ApprovalStatus = string(v.Status)
+				} else if st.gate.Strict() {
+					continue
 				}
 				entry.ZeroCost = st.gate.ZeroCost && v.Allowed
 			} else {
 				entry.ZeroCost = true
 			}
+			seen[e.ModelID] = true
 			models = append(models, entry)
 		}
 	}

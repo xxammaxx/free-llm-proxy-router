@@ -142,7 +142,7 @@ func (fc *FallbackChain) execute(ctx context.Context, req Request) (*Response, e
 	}
 	// Hard policy filter: only approved, zero-cost candidates reach the
 	// strategy, so ranking cannot pick a blocked model.
-	if fc.strictPolicy() && len(freeEntries) > 0 {
+	if fc.strictPolicy() {
 		allowed := make([]catalog.CatalogEntry, 0, len(freeEntries))
 		now := time.Now()
 		var dominant approval.Status
@@ -411,7 +411,7 @@ func (fc *FallbackChain) attempt(ctx context.Context, providerID, modelID string
 	}
 	if fc.Gate == nil {
 		result = fc.attemptUpstream(ctx, providerID, modelID, body, estTokens)
-		fc.markTraceSuccess(result, providerID, modelID)
+		fc.markTraceSuccess(result, providerID, modelID, body)
 		return result
 	}
 	providerCfgAll := fc.providerConfig(providerID)
@@ -427,7 +427,24 @@ func (fc *FallbackChain) attempt(ctx context.Context, providerID, modelID string
 		}
 		return attemptResult{outcome: out, blocked: true, blockStatus: verdict.Status, blockReason: verdict.Reason}
 	}
+	if fc.strictPolicy() {
+		body = strictChatBody(body)
+		if tier := providerCfgAll.NativeFeatures.ServiceTier; tier != "" {
+			body["service_tier"] = tier
+		}
+		if reason := unsupportedStrictTools(body); reason != "" {
+			return attemptResult{outcome: outSkipModel, blocked: true, blockStatus: approval.StatusCostRisk, blockReason: reason}
+		}
+	}
 	applyApprovalOverrides(body, verdict.Record)
+	if fc.Gate.ZeroCost {
+		limits := providerCfgAll.FreeLimits
+		if cap := limits.MaxOutputTokens; cap > 0 {
+			if current, _ := toInt(body["max_tokens"]); current <= 0 || int64(current) > int64(cap) {
+				body["max_tokens"] = cap
+			}
+		}
+	}
 
 	var limits config.FreeLimitsConfig
 	var reserved int64
@@ -450,7 +467,7 @@ func (fc *FallbackChain) attempt(ctx context.Context, providerID, modelID string
 	if reserved > 0 {
 		if result.outcome == outSuccess && result.resp != nil {
 			fc.Gate.Quota.Settle(providerID, modelID, limits, reserved, responseUsageTokens(result.resp))
-		} else {
+		} else if result.calls == 0 {
 			fc.Gate.Quota.Release(providerID, modelID, limits, reserved)
 		}
 	}
@@ -458,7 +475,7 @@ func (fc *FallbackChain) attempt(ctx context.Context, providerID, modelID string
 		// defensive: cannot both be blocked and succeed
 		result.blocked = false
 	}
-	fc.markTraceSuccess(result, providerID, modelID)
+	fc.markTraceSuccess(result, providerID, modelID, body)
 	return result
 }
 
@@ -477,6 +494,9 @@ func (fc *FallbackChain) attemptUpstream(ctx context.Context, providerID, modelI
 	}
 
 	keys := providerCfg.AllKeys()
+	if fc.strictPolicy() && len(keys) > 1 {
+		keys = keys[:1]
+	}
 	numSlots := len(keys)
 	if numSlots == 0 {
 		numSlots = 1 // keyless provider (local Ollama) or no key configured
@@ -554,6 +574,12 @@ func authCooldownKey(providerID string, slot, numKeys int) string {
 // rateLimitScope).
 func (fc *FallbackChain) cooldown429(providerID, modelID string, slot, numKeys int, resp *Response) {
 	waitDur, scope := quirksFor(providerID).rateLimitCooldown(providerID, resp)
+	if fc.strictPolicy() && providerID == "kilo-gateway" {
+		scope = scopeProvider
+		if waitDur < min429Cooldown {
+			waitDur = min429Cooldown
+		}
+	}
 	until := time.Now().Add(waitDur)
 	switch scope {
 	case scopeProvider:
@@ -600,7 +626,7 @@ func (fc *FallbackChain) callOnce(ctx context.Context, callCfg config.ProviderCo
 
 	resp, err := fc.callProvider(ctx, callCfg, body)
 	calls := 1
-	if err == nil && q.retryWait != nil {
+	if err == nil && q.retryWait != nil && !fc.strictPolicy() {
 		if wait := q.retryWait(resp); wait > 0 {
 			log.Printf("fallback: %s/%s not ready, retrying in %s", providerID, modelID, wait)
 			if serr := sleepCtx(ctx, wait); serr != nil {
@@ -618,6 +644,11 @@ func (fc *FallbackChain) callOnce(ctx context.Context, callCfg config.ProviderCo
 
 	if err == nil && resp.StatusCode == http.StatusOK {
 		keepReservation = true
+		if fc.strictPolicy() && resp.UsedModel != modelID && !resp.emptyStream {
+			resp.Close()
+			fc.ReliabilityTracker.Record(providerID, false)
+			return attemptResult{outcome: outModelFail, calls: calls, resp: &Response{StatusCode: http.StatusBadGateway}}
+		}
 		// Counted per model per day; this is what usage.json persists.
 		fc.RateLimiter.Provider(providerID).RecordRequest(q.usageModelFor(modelID, resp))
 		if q.onSuccess != nil {
@@ -645,7 +676,11 @@ func (fc *FallbackChain) callOnce(ctx context.Context, callCfg config.ProviderCo
 			log.Printf("fallback: %s reliability below 50%% — short cooldown", providerID)
 		}
 	}
-	fc.ErrorLog.record(providerID, modelID, resp, err, v.reason)
+	if fc.strictPolicy() {
+		fc.ErrorLog.record(providerID, modelID, &Response{StatusCode: responseStatus(resp)}, nil, v.reason)
+	} else {
+		fc.ErrorLog.record(providerID, modelID, resp, err, v.reason)
+	}
 	if resp == nil || resp.StatusCode != http.StatusTooManyRequests {
 		// A 429 is logged by cooldown429 once its cooldown is known.
 		log.Printf("fallback: %s/%s %s%s", providerID, modelID, v.reason, upstreamErrSnippet(resp, err))
@@ -732,7 +767,13 @@ func (fc *FallbackChain) callProvider(ctx context.Context, cfg config.ProviderCo
 		req.Header.Set("Accept", "text/event-stream")
 	}
 
-	resp, err := fc.HTTPClient.Do(req)
+	client := fc.HTTPClient
+	if fc.strictPolicy() {
+		strictClient := *client
+		strictClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		client = &strictClient
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, withCause(err)
 	}
@@ -742,7 +783,11 @@ func (fc *FallbackChain) callProvider(ctx context.Context, cfg config.ProviderCo
 		}
 	}()
 	if resp.StatusCode == http.StatusOK && strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
-		out, err := peekStream(resp.StatusCode, resp.Header, resp.Body, progress)
+		expectedModel := ""
+		if fc.strictPolicy() {
+			expectedModel, _ = body["model"].(string)
+		}
+		out, err := peekStream(resp.StatusCode, resp.Header, resp.Body, progress, expectedModel)
 		if err != nil || out.stream == nil {
 			return out, withCause(err)
 		}

@@ -194,7 +194,7 @@ func (s *Store) Snapshot() []Record {
 			if r.ResumeStatus != "" && r.ResumeStatus.Valid() {
 				r.Status = r.ResumeStatus
 			} else {
-				r.Status = StatusPassed
+				r.Status = StatusRevalidationRequired
 			}
 			r.Reason = "quota window renewed"
 		}

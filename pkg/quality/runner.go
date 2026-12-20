@@ -23,6 +23,7 @@ type Runner struct {
 	Model           string
 	Provider        string
 	ReasoningEffort string
+	RequireModelID  bool
 	Temperature     float64
 	RequestTimeout  time.Duration
 	Retries         int
@@ -190,7 +191,7 @@ func (r *Runner) complete(ctx context.Context, task Task) ModelResponse {
 		if timeout <= 0 {
 			timeout = 180 * time.Second
 		}
-		httpClient = &http.Client{Timeout: timeout}
+		httpClient = &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
 	var last ModelResponse
 	for attempt := 0; attempt <= r.Retries; attempt++ {
@@ -230,7 +231,7 @@ func (r *Runner) complete(ctx context.Context, task Task) ModelResponse {
 			return ModelResponse{HTTPStatus: resp.StatusCode, Error: "response exceeds 4 MB"}
 		}
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
-			last = ModelResponse{HTTPStatus: resp.StatusCode, Error: fmt.Sprintf("HTTP %d: %s", resp.StatusCode, truncate(string(body), 140))}
+			last = ModelResponse{HTTPStatus: resp.StatusCode, Error: fmt.Sprintf("HTTP %d", resp.StatusCode)}
 			// Respect Retry-After (seconds) for the next attempt when present.
 			if ra := strings.TrimSpace(resp.Header.Get("Retry-After")); ra != "" {
 				if secs, err := strconv.Atoi(ra); err == nil && secs > 0 && secs <= 10 {
@@ -244,9 +245,12 @@ func (r *Runner) complete(ctx context.Context, task Task) ModelResponse {
 			continue
 		}
 		if resp.StatusCode != http.StatusOK {
-			return ModelResponse{HTTPStatus: resp.StatusCode, Error: fmt.Sprintf("HTTP %d: %s", resp.StatusCode, truncate(string(body), 140))}
+			return ModelResponse{HTTPStatus: resp.StatusCode, Error: fmt.Sprintf("HTTP %d", resp.StatusCode)}
 		}
 		out := parseCompletionResponse(body)
+		if r.RequireModelID && out.Error == "" && out.Model != r.Model {
+			return ModelResponse{HTTPStatus: resp.StatusCode, Error: "response model differs from benchmark target"}
+		}
 		out.HTTPStatus = resp.StatusCode
 		return out
 	}
@@ -255,6 +259,7 @@ func (r *Runner) complete(ctx context.Context, task Task) ModelResponse {
 
 func parseCompletionResponse(body []byte) ModelResponse {
 	var parsed struct {
+		Model   string `json:"model"`
 		Choices []struct {
 			FinishReason string `json:"finish_reason"`
 			Message      struct {
@@ -275,13 +280,14 @@ func parseCompletionResponse(body []byte) ModelResponse {
 		return ModelResponse{Error: "invalid JSON response"}
 	}
 	if parsed.Error != nil && parsed.Error.Message != "" {
-		return ModelResponse{Error: "upstream error: " + truncate(parsed.Error.Message, 160)}
+		return ModelResponse{Error: "upstream returned an error"}
 	}
 	if len(parsed.Choices) == 0 {
 		return ModelResponse{Error: "response has no choices"}
 	}
 	ch := parsed.Choices[0]
 	return ModelResponse{
+		Model:        parsed.Model,
 		Content:      contentText(ch.Message.Content),
 		ToolCalls:    ch.Message.ToolCalls,
 		FinishReason: ch.FinishReason,

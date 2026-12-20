@@ -91,3 +91,9 @@ The API key is read only from the environment named by `--api-key-env`
 A high average never compensates for a weak category. `PASSED` is written to
 the approval store only when all checks pass; `FAILED` for a failed comparison;
 `UNTESTED` when the verdict is `BLOCKED` (for example missing reference baseline).
+
+Executable Go tasks require Linux, a local Go toolchain and Bubblewrap with
+user namespaces. The grading process mounts the toolchain read-only and gives
+each task a separate writable workspace. It has no network and inherits no
+provider credentials. Qualification requires the complete suite, at least
+three runs per task and reference results for the same suite fingerprint.

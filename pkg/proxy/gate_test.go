@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -40,19 +41,21 @@ func newGateFixture(t *testing.T, approve bool, tweak func(*config.ProviderConfi
 	f.path = filepath.Join(f.dir, "approvals.json")
 	f.upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.calls.Add(1)
+		var payload struct{ Model string }
 		if r.Body != nil {
 			b, _ := io.ReadAll(r.Body)
 			f.lastBody.Store(string(b))
+			_ = json.Unmarshal(b, &payload)
 		}
 		if strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
 			w.Header().Set("Content-Type", "text/event-stream")
-			io.WriteString(w, "data: {\"model\":\"mock-model\",\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n")
-			io.WriteString(w, "data: {\"model\":\"mock-model\",\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":2,\"total_tokens\":7}}\n\n")
+			io.WriteString(w, "data: {\"model\":"+strconv.Quote(payload.Model)+",\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n")
+			io.WriteString(w, "data: {\"model\":"+strconv.Quote(payload.Model)+",\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":2,\"total_tokens\":7}}\n\n")
 			io.WriteString(w, "data: [DONE]\n\n")
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"model":"mock-model","choices":[{"message":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7}}`)
+		io.WriteString(w, `{"model":`+strconv.Quote(payload.Model)+`,"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2,"total_tokens":7}}`)
 	}))
 	t.Cleanup(f.upstream.Close)
 
@@ -177,11 +180,11 @@ func TestGateApprovedModelServesWithHeadersAndTrace(t *testing.T) {
 		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
 	}
 	if rec.Header().Get("X-Used-Model") != "mock-model" || rec.Header().Get("X-Used-Provider") != "mock" ||
-		rec.Header().Get("X-Approval-Status") != "PASSED" || rec.Header().Get("X-Request-Id") == "" {
+		rec.Header().Get("X-Approval-Status") != "QUALIFIED" || rec.Header().Get("X-Request-Id") == "" {
 		t.Fatalf("verifiability headers missing: %v", rec.Header())
 	}
 	recs, _ := provenance.ReadRecent(filepath.Join(f.dir, "provenance.jsonl"), 5, nil)
-	if len(recs) != 1 || recs[0].Outcome != "success" || recs[0].ApprovalStatus != "PASSED" ||
+	if len(recs) != 1 || recs[0].Outcome != "success" || recs[0].ApprovalStatus != "QUALIFIED" ||
 		recs[0].BenchmarkRunID != "test-run-1" || recs[0].UsedModel != "mock-model" {
 		t.Fatalf("provenance trace wrong: %+v", recs)
 	}
@@ -197,7 +200,7 @@ func TestGateApprovedModelServesWithHeadersAndTrace(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("stream status = %d body=%s", rec.Code, rec.Body.String())
 	}
-	if rec.Header().Get("X-Used-Model") != "mock-model" || rec.Header().Get("X-Approval-Status") != "PASSED" {
+	if rec.Header().Get("X-Used-Model") != "mock-model" || rec.Header().Get("X-Approval-Status") != "QUALIFIED" {
 		t.Fatalf("stream headers missing: %v", rec.Header())
 	}
 	if !strings.Contains(rec.Body.String(), "data:") {
@@ -327,6 +330,8 @@ func TestStrictModeDisablesOpenRouterHiddenRouting(t *testing.T) {
 		p.ID = "openrouter"
 		e.ProviderID = "openrouter"
 		e.ModelID = "or-model:free"
+		e.Metadata["pricing"] = map[string]any{"prompt": "0", "completion": "0"}
+		e.LastVerifiedAt = time.Now().Add(-time.Minute)
 	})
 	rec := f.post(t, `{"model":"auto","messages":[{"role":"user","content":"hi"}]}`, nil)
 	if rec.Code != http.StatusOK {
@@ -390,18 +395,18 @@ func TestAdminAPIAndUI(t *testing.T) {
 	if code, body := get("/api/v1/providers"); code != 200 || strings.Contains(body, "sk-supersecret-api-key-value") {
 		t.Fatalf("providers endpoint leaked secret or failed: %d %s", code, body)
 	}
-	if code, body := get("/api/v1/models"); code != 200 || !strings.Contains(body, "approval_status") || !strings.Contains(body, "PASSED") {
+	if code, body := get("/api/v1/models"); code != 200 || !strings.Contains(body, "approval_status") || !strings.Contains(body, "QUALIFIED") {
 		t.Fatalf("models endpoint: %d %s", code, body)
 	}
 	if code, body := get("/ui"); code != 200 || !strings.Contains(body, "Free LLM Router") {
 		t.Fatalf("ui endpoint: %d", code)
 	}
 	// PASSED without evidence must be rejected.
-	bad := `{"provider_id":"mock","model_id":"other","status":"PASSED"}`
+	bad := `{"provider_id":"mock","model_id":"other","status":"QUALIFIED"}`
 	if code, body := post("/api/v1/approvals", bad); code != http.StatusBadRequest {
 		t.Fatalf("incomplete PASSED approval accepted: %d %s", code, body)
 	}
-	valid := `{"provider_id":"mock","model_id":"mock-model","base_url":"` + f.upstream.URL + `","model_fingerprint":"` + approval.FingerprintCatalogEntry(f.entry) + `","inference_config":"` + approval.InferenceConfigFingerprint(f.provider) + `","status":"PASSED","reason":"rechecked","evidence":"bench:api","benchmark_run_id":"run-api","reference_model":"gpt-5.6-luna"}`
+	valid := `{"provider_id":"mock","model_id":"mock-model","base_url":"` + f.upstream.URL + `","model_fingerprint":"` + approval.FingerprintCatalogEntry(f.entry) + `","inference_config":"` + approval.InferenceConfigFingerprint(f.provider) + `","status":"QUALIFIED","reason":"rechecked","evidence":"bench:api","benchmark_run_id":"run-api","reference_model":"gpt-5.6-luna"}`
 	if code, body := post("/api/v1/approvals", valid); code != http.StatusCreated {
 		t.Fatalf("valid approval rejected: %d %s", code, body)
 	}
@@ -410,7 +415,7 @@ func TestAdminAPIAndUI(t *testing.T) {
 		t.Fatalf("incomplete code_change accepted: %d", code)
 	}
 	action := `{"type":"code_change","agent_id":"agent-7","provider":"mock","model_id":"mock-model","repository":"org/repo","commit":"abc123","files":["pkg/x.go"],"test_results":["go test: pass"]}`
-	if code, body := post("/api/v1/provenance/actions", action); code != http.StatusCreated || !strings.Contains(body, `"approval_status":"PASSED"`) {
+	if code, body := post("/api/v1/provenance/actions", action); code != http.StatusCreated || !strings.Contains(body, `"approval_status":"QUALIFIED"`) {
 		t.Fatalf("valid action rejected: %d %s", code, body)
 	}
 	if code, body := get("/api/v1/provenance?limit=10"); code != 200 || !strings.Contains(body, "agent-7") {
@@ -437,4 +442,37 @@ func TestAdminAPIAndUI(t *testing.T) {
 	}
 	_ = bytes.MinRead
 	_ = time.Second
+}
+
+func TestStrictGatewayCatalogRequiresCurrentZeroPrices(t *testing.T) {
+	f := newGateFixture(t, true, func(p *config.ProviderConfig, e *catalog.CatalogEntry) {
+		p.ID = "kilo-gateway"
+		e.ProviderID = p.ID
+		e.ModelID = "vendor/model:free"
+		e.Metadata["pricing"] = map[string]any{"prompt": "0", "completion": "0"}
+		e.LastVerifiedAt = time.Now().Add(-25 * time.Hour)
+	})
+	rec := f.post(t, `{"model":"auto","messages":[{"role":"user","content":"hi"}]}`, nil)
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("X-Blocked-Status") != string(approval.StatusRevalidationRequired) {
+		t.Fatalf("expired gateway verification did not block: %d %s", rec.Code, rec.Body.String())
+	}
+
+	f.entry.LastVerifiedAt = time.Now().Add(-time.Minute)
+	f.entry.Metadata["pricing"].(map[string]any)["completion"] = "0.01"
+	f.start()
+	rec = f.post(t, `{"model":"auto","messages":[{"role":"user","content":"hi"}]}`, nil)
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("X-Blocked-Status") != string(approval.StatusCostRisk) || f.calls.Load() != 0 {
+		t.Fatalf("changed gateway pricing did not block: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestUnreadableApprovalsPreventPreviouslyQualifiedRouting(t *testing.T) {
+	f := newGateFixture(t, true, nil)
+	if err := os.WriteFile(f.path, []byte("incomplete"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec := f.post(t, `{"model":"auto","messages":[{"role":"user","content":"hi"}]}`, nil)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "approval_store_unavailable") || f.calls.Load() != 0 {
+		t.Fatalf("unreadable approval store did not block: %d %s", rec.Code, rec.Body.String())
+	}
 }

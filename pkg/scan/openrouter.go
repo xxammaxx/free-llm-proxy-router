@@ -16,29 +16,26 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/kaiser-data/free-llm-proxy-router/pkg/approval"
 	"github.com/kaiser-data/free-llm-proxy-router/pkg/catalog"
 	"github.com/kaiser-data/free-llm-proxy-router/pkg/config"
 )
 
-// OpenRouterScanner discovers free models on OpenRouter.
-// Free models are detected by pricing.prompt == "0" AND pricing.completion == "0".
-// The :free suffix is used as a secondary confirmation signal.
+// OpenRouterScanner discovers explicitly zero-priced variants in the
+// OpenRouter and Kilo Gateway model catalogs.
 type OpenRouterScanner struct {
 	Client *http.Client
 }
 
 type orModel struct {
-	ID                  string   `json:"id"`
-	Context             int      `json:"context_length"`
-	SupportedParameters []string `json:"supported_parameters"`
-	Pricing             struct {
-		Prompt     string `json:"prompt"`
-		Completion string `json:"completion"`
-	} `json:"pricing"`
+	ID                  string         `json:"id"`
+	Context             int            `json:"context_length"`
+	SupportedParameters []string       `json:"supported_parameters"`
+	CanonicalSlug       string         `json:"canonical_slug"`
+	Pricing             map[string]any `json:"pricing"`
 }
 
 type orModelsResponse struct {
@@ -63,19 +60,13 @@ func (s *OpenRouterScanner) ScanFreeModels(ctx context.Context, cfg config.Provi
 	}
 	defer resp.Body.Close()
 
-	// OpenRouter paginates via x-total-count header — handle if present
-	totalCount := 0
-	if tc := resp.Header.Get("x-total-count"); tc != "" {
-		totalCount, _ = strconv.Atoi(tc)
-		_ = totalCount // future: paginate if needed
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("reading openrouter response: %w", err)
-	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("openrouter models: status %d: %s", resp.StatusCode, body)
+		return nil, fmt.Errorf("%s models: status %d", cfg.ID, resp.StatusCode)
+	}
+	const maxCatalogBytes = 8 << 20
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxCatalogBytes+1))
+	if err != nil || len(body) > maxCatalogBytes {
+		return nil, fmt.Errorf("%s model catalog could not be read within size limit", cfg.ID)
 	}
 
 	var or orModelsResponse
@@ -85,18 +76,16 @@ func (s *OpenRouterScanner) ScanFreeModels(ctx context.Context, cfg config.Provi
 
 	var entries []catalog.CatalogEntry
 	for _, m := range or.Data {
-		isFreeByPricing := m.Pricing.Prompt == "0" && m.Pricing.Completion == "0"
-		isFreeByMarker := strings.HasSuffix(m.ID, ":free")
-
-		if !isFreeByPricing && !isFreeByMarker {
+		if !strings.HasSuffix(m.ID, ":free") || strings.HasPrefix(m.ID, "~") || !approval.ExplicitFreePrices(m.Pricing) {
 			continue
 		}
 
-		// supported_parameters feeds the tool-calling filter: present
-		// without "tools" means the model definitely cannot call tools.
-		var meta map[string]any
+		meta := map[string]any{"pricing": m.Pricing}
+		if m.CanonicalSlug != "" {
+			meta["revision"] = m.CanonicalSlug
+		}
 		if m.SupportedParameters != nil {
-			meta = map[string]any{"supported_parameters": m.SupportedParameters}
+			meta["supported_parameters"] = m.SupportedParameters
 		}
 
 		entries = append(entries, catalog.CatalogEntry{

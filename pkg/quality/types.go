@@ -61,6 +61,7 @@ type ToolCall struct {
 
 // ModelResponse is the normalized answer of one benchmark run.
 type ModelResponse struct {
+	Model        string
 	Content      string
 	ToolCalls    []ToolCall
 	FinishReason string

@@ -40,7 +40,7 @@ func PendingBaseline() *Baseline {
 		Reference:       DefaultReference(),
 		LiveRunRecorded: false,
 		Status:          "pending_live_reference_run",
-		BlockingReason:  "No live reference-model run on these exact tasks has been recorded. GPT-5.6 Luna is a paid API model with no free tier; recording the reference baseline is a user decision (paid action) and is not performed by the router.",
+		BlockingReason:  "No live reference-model run on these exact tasks has been recorded. GPT-5.6 Luna is a paid API model with no free tier; No authorized zero-cost measurement on this suite is currently available.",
 		Categories:      map[string]CategoryBaseline{},
 	}
 }
@@ -137,7 +137,11 @@ func Evaluate(rep *Report, base *Baseline, tasksHash string) Verdict {
 		v.Reasons = append(v.Reasons, reason)
 		return v
 	}
-	if base.TasksHash != "" && tasksHash != "" && base.TasksHash != tasksHash {
+	if base.Reference.ModelID != DefaultReference().ModelID {
+		v.Reasons = append(v.Reasons, "baseline is for a different reference model")
+		return v
+	}
+	if base.TasksHash == "" || tasksHash == "" || base.TasksHash != tasksHash || rep.TasksHash != tasksHash {
 		v.Reasons = append(v.Reasons, "benchmark task definitions changed since the reference baseline was recorded; re-record the reference run")
 		return v
 	}

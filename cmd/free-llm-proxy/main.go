@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/kaiser-data/free-llm-proxy-router/pkg/approval"
 	"github.com/kaiser-data/free-llm-proxy-router/pkg/catalog"
 	"github.com/kaiser-data/free-llm-proxy-router/pkg/config"
 	"github.com/kaiser-data/free-llm-proxy-router/pkg/models"
@@ -175,14 +176,14 @@ func runProxy(cmd *cobra.Command, args []string) error {
 		passed, total := 0, 0
 		for _, r := range store.Snapshot() {
 			total++
-			if r.Status == "PASSED" {
+			if r.Status == approval.StatusPassed {
 				passed++
 			}
 		}
 		log.Printf("policy: zero_cost=%v require_model_approval=%v approved_models=%d approval_records=%d provenance=%v",
 			cfg.Proxy.ZeroCost, cfg.Proxy.RequireModelApproval, passed, total, srv.Provenance() != nil && srv.Provenance().Enabled())
 		if cfg.Proxy.RequireModelApproval && passed == 0 {
-			log.Printf("warning: no PASSED models — inference requests will pause with 503 no_approved_models until a model is benchmarked and approved")
+			log.Printf("warning: no QUALIFIED models — inference requests will pause with 503 no_approved_models until a model is benchmarked and approved")
 		}
 	}
 
@@ -208,6 +209,26 @@ func runProxy(cmd *cobra.Command, args []string) error {
 	}
 	catalog.StartSync(ctx, cfg.Catalog.Path,
 		catalog.GitSyncConfig(cfg.Catalog.GitSync), scanFn)
+
+	if interval := cfg.Catalog.ScanInterval; interval > 0 && !cfg.Catalog.GitSync.Enabled {
+		go func() {
+			ticker := time.NewTicker(interval)
+			defer ticker.Stop()
+			for {
+				scanCtx, stop := context.WithTimeout(ctx, 2*time.Minute)
+				err := scanFn(scanCtx)
+				stop()
+				if err != nil && ctx.Err() == nil {
+					log.Printf("catalog refresh: %v", err)
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+				}
+			}
+		}()
+	}
 
 	// Watch config for hot-reload
 	stopWatch, err := config.Watch(cfgFile, func(newCfg *config.Config) {
@@ -285,9 +306,9 @@ func rescanCatalog(ctx context.Context, providers []config.ProviderConfig, path 
 	if existing != nil {
 		newCat.Blocklist = existing.Blocklist
 	}
-	newCat.FilterBlocklisted()
 	if kept := newCat.KeepUnscanned(existing); len(kept) > 0 {
 		log.Printf("scan: no results from %v — kept their previous entries", kept)
 	}
+	newCat.FilterBlocklisted()
 	return catalog.Save(newCat, path)
 }

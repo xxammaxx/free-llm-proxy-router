@@ -11,18 +11,25 @@ import (
 // TasksHash fingerprints the exact task definitions so a baseline recorded
 // against one version of the suite cannot approve results from another.
 func TasksHash(tasks []Task) string {
-	var b strings.Builder
-	for _, t := range tasks {
-		b.WriteString(t.ID)
-		b.WriteByte('|')
-		b.WriteString(t.Category)
-		b.WriteByte('|')
-		b.WriteString(t.Prompt)
-		b.WriteByte('|')
-		b.WriteString(t.System)
-		b.WriteString("\n---\n")
+	// Bump the suite version when grader rules or hidden fixtures change.
+	const suiteVersion = "quality-v2"
+	type definition struct {
+		ID, Category, Prompt, System string
+		MaxTokens                    int
+		Tools                        []Tool
 	}
-	return FingerprintString(b.String())
+	definitions := make([]definition, 0, len(tasks))
+	for _, task := range tasks {
+		definitions = append(definitions, definition{
+			ID: task.ID, Category: task.Category, Prompt: task.Prompt, System: task.System,
+			MaxTokens: task.MaxTokens, Tools: task.Tools,
+		})
+	}
+	data, err := json.Marshal(definitions)
+	if err != nil {
+		return ""
+	}
+	return FingerprintString(suiteVersion + string(data))
 }
 
 func numberedCode(code string) string {
@@ -667,19 +674,19 @@ func testGenerationTask() Task {
 			if !strings.Contains(testCode, `"testing"`) {
 				return Grade{Score: 0, Detail: "test file does not import testing"}
 			}
-			passOK, out := runGoTests(map[string]string{"solution.go": palindromeCorrect, "palindrome_test.go": testCode}, 25*time.Second)
+			passOK, out := runGoTests(map[string]string{"solution.go": palindromeCorrect, "palindrome_test.go": testCode}, 90*time.Second)
 			if !passOK {
 				return Grade{Score: 0, Detail: "generated test fails on correct implementation: " + truncate(out, 120)}
 			}
 			score := 0.34
 			detail := "passes correct impl"
 			// Each mutant must be caught (the test must FAIL).
-			m1OK, _ := runGoTests(map[string]string{"solution.go": palindromeMutantCase, "palindrome_test.go": testCode}, 25*time.Second)
+			m1OK, _ := runGoTests(map[string]string{"solution.go": palindromeMutantCase, "palindrome_test.go": testCode}, 90*time.Second)
 			if !m1OK {
 				score += 0.33
 				detail += "; catches case-sensitivity mutant"
 			}
-			m2OK, _ := runGoTests(map[string]string{"solution.go": palindromeMutantOffByOne, "palindrome_test.go": testCode}, 25*time.Second)
+			m2OK, _ := runGoTests(map[string]string{"solution.go": palindromeMutantOffByOne, "palindrome_test.go": testCode}, 90*time.Second)
 			if !m2OK {
 				score += 0.33
 				detail += "; catches off-by-one mutant"

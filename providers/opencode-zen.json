@@ -18,20 +18,22 @@
   "daily_limit": null,
   "credits": null,
   "models_count": null,
-  "sample_models": []
+  "sample_models": [
+   "deepseek-v4.1-flash-free",
+   "nemotron-3.5-super-vl-free"
+  ]
  },
  "endpoint_probe": {
-  "checked_at": "2026-12-17",
+  "checked_at": "2026-12-20",
   "url": "https://opencode.ai/zen/v1/models",
   "http_status": 200,
-  "latency_s": 0.36,
   "result": "reachable_public_models"
  },
  "validation": {
   "status": "deep_validated_docs_and_probe",
-  "checked_at": "2026-12-17",
-  "official_docs": "https://opencode.ai/docs/models/",
-  "notes": "OpenCode Zen /models returns 132 models (HTTP 200). Docs define free models as opencode/opencode-go models with no input price; account or OPENCODE_API_KEY required. Output pricing and data policy not verified -> zero-cost not verified.",
+  "checked_at": "2026-12-20",
+  "official_docs": "https://opencode.ai/docs/console/models/",
+  "notes": "The catalog returned 144 entries in a curl probe and denied a Python client in a repeat probe. Official docs list free chat models as well as Responses models. DeepSeek V4.1 Flash 1214 Free is time-limited, with zero retention and no training stated.",
   "free_verified": null,
   "trains_on_inputs": "unknown",
   "tos_commercial_use": "unknown",
@@ -41,8 +43,8 @@
   "admitted": false,
   "ready": false,
   "blocking_reasons": [
-   "model_approval: UNTESTED",
-   "zero_cost: not verified"
+   "REFERENCE_BLOCKED",
+   "Account entitlement and production route not verified"
   ]
  }
 }

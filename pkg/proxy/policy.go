@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"time"
 
@@ -55,6 +56,20 @@ func (g *Gate) CheckEntry(p *config.ProviderConfig, e catalog.CatalogEntry, now 
 		return gateVerdict{
 			Status: approval.StatusUntested,
 			Reason: "dynamic router model: the actual model that answers is not verifiable",
+		}
+	}
+	if g.ZeroCost {
+		if !e.IsFree || e.TierType == "credit" {
+			return gateVerdict{Status: approval.StatusCostRisk, Reason: "catalog entry is not explicitly free"}
+		}
+		if p.ID == "openrouter" || p.ID == "kilo-gateway" {
+			prices, _ := e.Metadata["pricing"].(map[string]any)
+			if !strings.HasSuffix(e.ModelID, ":free") || strings.HasPrefix(e.ModelID, "~") || !approval.ExplicitFreePrices(prices) {
+				return gateVerdict{Status: approval.StatusCostRisk, Reason: "gateway requires an explicit :free model with zero prices"}
+			}
+			if e.LastVerifiedAt.IsZero() || e.LastVerifiedAt.After(now) || now.Sub(e.LastVerifiedAt) > 24*time.Hour {
+				return gateVerdict{Status: approval.StatusRevalidationRequired, Reason: "gateway catalog pricing must be refreshed"}
+			}
 		}
 	}
 	if g.RequireApproval {
@@ -110,18 +125,20 @@ type Trace struct {
 	RequestedModel string
 	Reasoning      map[string]any
 
-	usedProvider   string
-	usedModel      string
-	modelVersion   string
-	approvalStatus string
-	benchmarkRunID string
-	switches       []provenance.Switch
-	attempts       int
-	blockedCount   int
-	blockedSummary []string
-	lastAttempt    *traceAttempt
-	mismatch       string
-	outcome        string
+	usedProvider     string
+	usedModel        string
+	modelVersion     string
+	approvalStatus   string
+	benchmarkRunID   string
+	promptTokens     int
+	completionTokens int
+	switches         []provenance.Switch
+	attempts         int
+	blockedCount     int
+	blockedSummary   []string
+	lastAttempt      *traceAttempt
+	mismatch         string
+	outcome          string
 
 	started    time.Time
 	statusCode int
@@ -248,13 +265,18 @@ func (t *Trace) EndAttempt(providerID, modelID, outcome, reason string, status i
 }
 
 // MarkSuccess records the final provider/model that served the request.
-func (t *Trace) MarkSuccess(providerID, requestedModel, usedModel, approvalStatus, benchmarkRunID, modelVersion string) {
+func (t *Trace) markSuccess(providerID, requestedModel, approvalStatus, benchmarkRunID, modelVersion string, body map[string]any, resp *Response) {
 	if t == nil {
 		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.usedProvider = providerID
+	t.Reasoning = extractReasoningConfig(body)
+	usage := responseUsage(resp)
+	t.promptTokens = usage.PromptTokens
+	t.completionTokens = usage.CompletionTokens
+	usedModel := resp.UsedModel
 	t.usedModel = usedModel
 	if t.usedModel == "" {
 		t.usedModel = requestedModel
@@ -285,19 +307,21 @@ func (t *Trace) BuildProvenance() provenance.Record {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	rec := provenance.Record{
-		ID:              t.ID,
-		Type:            "inference",
-		Time:            time.Now().UTC(),
-		Provider:        t.usedProvider,
-		RequestedModel:  t.RequestedModel,
-		UsedModel:       t.usedModel,
-		ModelVersion:    t.modelVersion,
-		ReasoningConfig: t.Reasoning,
-		ApprovalStatus:  t.approvalStatus,
-		BenchmarkRunID:  t.benchmarkRunID,
-		Outcome:         t.outcome,
-		ModelSwitches:   append([]provenance.Switch(nil), t.switches...),
-		SwitchReason:    t.mismatch,
+		ID:               t.ID,
+		Type:             "inference",
+		Time:             time.Now().UTC(),
+		Provider:         t.usedProvider,
+		RequestedModel:   t.RequestedModel,
+		UsedModel:        t.usedModel,
+		ModelVersion:     t.modelVersion,
+		ReasoningConfig:  t.Reasoning,
+		ApprovalStatus:   t.approvalStatus,
+		BenchmarkRunID:   t.benchmarkRunID,
+		PromptTokens:     t.promptTokens,
+		CompletionTokens: t.completionTokens,
+		Outcome:          t.outcome,
+		ModelSwitches:    append([]provenance.Switch(nil), t.switches...),
+		SwitchReason:     t.mismatch,
 	}
 	c := t.Context
 	rec.AgentID = c.AgentID
@@ -326,25 +350,35 @@ func (t *Trace) BuildProvenance() provenance.Record {
 	return rec
 }
 
-// SizeTokens extracts usage tokens from a buffered response body.
-func responseUsageTokens(resp *Response) int64 {
-	if resp == nil || len(resp.Body) == 0 {
-		return 0
-	}
+func (t *Trace) setUsage(usage completionUsage) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.promptTokens = usage.PromptTokens
+	t.completionTokens = usage.CompletionTokens
+}
+
+type completionUsage struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+	TotalTokens      int `json:"total_tokens"`
+}
+
+func responseUsage(resp *Response) completionUsage {
 	var parsed struct {
-		Usage struct {
-			PromptTokens     int `json:"prompt_tokens"`
-			CompletionTokens int `json:"completion_tokens"`
-			TotalTokens      int `json:"total_tokens"`
-		} `json:"usage"`
+		Usage completionUsage `json:"usage"`
 	}
-	if json.Unmarshal(resp.Body, &parsed) != nil {
-		return 0
+	if resp != nil && len(resp.Body) > 0 {
+		_ = json.Unmarshal(resp.Body, &parsed)
 	}
-	if parsed.Usage.TotalTokens > 0 {
-		return int64(parsed.Usage.TotalTokens)
+	return parsed.Usage
+}
+
+func responseUsageTokens(resp *Response) int64 {
+	usage := responseUsage(resp)
+	if usage.TotalTokens > 0 {
+		return int64(usage.TotalTokens)
 	}
-	return int64(parsed.Usage.PromptTokens + parsed.Usage.CompletionTokens)
+	return int64(usage.PromptTokens + usage.CompletionTokens)
 }
 
 func estimateOutputTokens(body map[string]any, limits config.FreeLimitsConfig) int64 {
@@ -359,12 +393,49 @@ func estimateOutputTokens(body map[string]any, limits config.FreeLimitsConfig) i
 	return 1024
 }
 
+// strictChatBody forwards standard chat inputs and drops client-controlled
+// billing, model routing and inference settings.
+func strictChatBody(body map[string]any) map[string]any {
+	out := make(map[string]any, len(body))
+	for _, key := range []string{
+		"model", "messages", "stream", "stream_options", "max_tokens", "response_format",
+		"tools", "tool_choice", "parallel_tool_calls",
+	} {
+		if value, ok := body[key]; ok {
+			out[key] = value
+		}
+	}
+	return out
+}
+
+// Provider-executed tools can carry separate fees. The router accepts
+// function definitions for execution by the client.
+func unsupportedStrictTools(body map[string]any) string {
+	raw := body["tools"]
+	if raw == nil {
+		return ""
+	}
+	tools, ok := raw.([]any)
+	if !ok {
+		return "tools must be a list of client-executed functions"
+	}
+	for _, rawTool := range tools {
+		tool, ok := rawTool.(map[string]any)
+		if !ok || tool["type"] != "function" {
+			return "provider-executed tools are unavailable in strict mode"
+		}
+	}
+	return ""
+}
+
 func applyApprovalOverrides(body map[string]any, rec *approval.Record) {
 	if rec == nil || len(rec.Overrides) == 0 || body == nil {
 		return
 	}
-	for k, v := range rec.Overrides {
-		body[k] = v
+	for _, key := range []string{"reasoning_effort", "reasoning", "thinking", "temperature", "top_p"} {
+		if value, ok := rec.Overrides[key]; ok {
+			body[key] = value
+		}
 	}
 }
 
@@ -488,7 +559,7 @@ func (fc *FallbackChain) catalogEntry(providerID, modelID string) catalog.Catalo
 			return e
 		}
 	}
-	return catalog.CatalogEntry{ProviderID: providerID, ModelID: modelID, IsFree: true, TierType: "free"}
+	return catalog.CatalogEntry{ProviderID: providerID, ModelID: modelID}
 }
 
 func statusRank(s approval.Status) int {
@@ -505,7 +576,7 @@ func statusRank(s approval.Status) int {
 		return 3
 	case approval.StatusQuotaExhausted:
 		return 2
-	case approval.StatusBenchmarkRunning:
+	case approval.StatusBenchmarkRunning, approval.StatusReferenceBlocked:
 		return 2
 	case approval.StatusUntested:
 		return 1
@@ -560,7 +631,7 @@ func responseStatus(resp *Response) int {
 }
 
 // markTraceSuccess records the final provider/model of a successful attempt.
-func (fc *FallbackChain) markTraceSuccess(res attemptResult, providerID, modelID string) {
+func (fc *FallbackChain) markTraceSuccess(res attemptResult, providerID, modelID string, body map[string]any) {
 	if fc.Trace == nil || res.outcome != outSuccess || res.resp == nil {
 		return
 	}
@@ -574,7 +645,7 @@ func (fc *FallbackChain) markTraceSuccess(res attemptResult, providerID, modelID
 			bench = v.Record.BenchmarkRunID
 		}
 	}
-	fc.Trace.MarkSuccess(providerID, modelID, res.resp.UsedModel, status, bench, version)
+	fc.Trace.markSuccess(providerID, modelID, status, bench, version, body, res.resp)
 }
 
 // modelVerdict evaluates a specific catalog entry through the gate. Used by

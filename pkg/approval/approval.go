@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,8 +25,9 @@ type Status string
 const (
 	StatusUntested             Status = "UNTESTED"
 	StatusBenchmarkRunning     Status = "BENCHMARK_RUNNING"
-	StatusFailed               Status = "FAILED"
-	StatusPassed               Status = "PASSED"
+	StatusFailed               Status = "REJECTED"
+	StatusPassed               Status = "QUALIFIED"
+	StatusReferenceBlocked     Status = "REFERENCE_BLOCKED"
 	StatusRevalidationRequired Status = "REVALIDATION_REQUIRED"
 	StatusQuotaExhausted       Status = "QUOTA_EXHAUSTED"
 	StatusProviderUnavailable  Status = "PROVIDER_UNAVAILABLE"
@@ -35,12 +37,29 @@ const (
 
 // AllStatuses is the complete list of valid states, in lifecycle order.
 var AllStatuses = []Status{
-	StatusUntested, StatusBenchmarkRunning, StatusFailed, StatusPassed,
+	StatusUntested, StatusBenchmarkRunning, StatusFailed, StatusPassed, StatusReferenceBlocked,
 	StatusRevalidationRequired, StatusQuotaExhausted, StatusProviderUnavailable,
 	StatusTOSRestricted, StatusCostRisk,
 }
 
-// Valid reports whether s is one of the nine defined states.
+// UnmarshalJSON also accepts status values used by earlier router versions.
+func (s *Status) UnmarshalJSON(data []byte) error {
+	var value string
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	switch value {
+	case "FAILED":
+		*s = StatusFailed
+	case "PASSED":
+		*s = StatusPassed
+	default:
+		*s = Status(value)
+	}
+	return nil
+}
+
+// Valid reports whether s is a defined state.
 func (s Status) Valid() bool {
 	for _, v := range AllStatuses {
 		if s == v {
@@ -145,6 +164,9 @@ func InferenceConfigFingerprint(p config.ProviderConfig) string {
 		"service_tier":            p.NativeFeatures.ServiceTier,
 		"native_fallback_enabled": p.NativeFeatures.NativeFallbackEnabled,
 		"free_router_model":       p.NativeFeatures.FreeRouterModel,
+		"billing_mode":            p.BillingMode,
+		"privacy":                 p.TrainsOnInputs,
+		"data_retention":          p.DataRetention,
 	}
 	b, _ := json.Marshal(payload)
 	sum := sha256.Sum256(b)
@@ -161,6 +183,29 @@ func BindingFor(p config.ProviderConfig, e catalog.CatalogEntry) Binding {
 		ModelFingerprint: FingerprintCatalogEntry(e),
 		InferenceConfig:  InferenceConfigFingerprint(p),
 	}
+}
+
+// ExplicitFreePrices accepts only catalog prices that include both token
+// directions and quote zero for every advertised charge.
+func ExplicitFreePrices(prices map[string]any) bool {
+	if prices["prompt"] == nil || prices["completion"] == nil {
+		return false
+	}
+	for _, value := range prices {
+		switch price := value.(type) {
+		case string:
+			if zero, err := strconv.ParseFloat(price, 64); err != nil || zero != 0 {
+				return false
+			}
+		case float64:
+			if price != 0 {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // IsDynamicRouterModel reports whether a model ID is a provider-side router
@@ -280,7 +325,7 @@ func (s *Store) resolve(b Binding, now time.Time) Effective {
 	if rec.Status == StatusQuotaExhausted && rec.QuotaResetAt != nil && !now.Before(*rec.QuotaResetAt) {
 		resume := rec.ResumeStatus
 		if resume == "" || !resume.Valid() {
-			resume = StatusPassed
+			resume = StatusRevalidationRequired
 		}
 		return Effective{Record: &rc, Status: resume, Reason: "quota window renewed"}
 	}

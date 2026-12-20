@@ -32,6 +32,7 @@ proxy:
   port: 8080
   auth_token: ""       # Set to require a Bearer token on incoming requests. Required when
                        # host is not loopback, unless allow_no_auth: true (or --allow-no-auth)
+  admin_token: ""      # Set via PROXY_ADMIN_TOKEN. The management API/UI are disabled without it.
   cache_ttl: 300       # Response cache TTL in seconds (0 to disable). Requests with tools,
                        # temperature > 0 or n > 1 are never cached. The cache holds at most
                        # 16 MB (answers over 1 MB are not cached).
@@ -47,7 +48,7 @@ proxy:
   # validated (billing, terms, privacy) and every model must pass the quality
   # benchmark against the reference baseline before it can be routed to.
   zero_cost: true                 # forbid paid/credit/unverified providers and paid features
-  require_model_approval: true    # only PASSED provider+model+version+inference bindings are routable
+  require_model_approval: true    # only QUALIFIED provider+model+version+inference bindings are routable
   commercial_use: true            # treat usage as commercial; blocked if terms do not allow it
   require_no_training: true       # block providers whose inputs may be used for training
   approval_path: ""               # default: $XDG_CONFIG_HOME/free-llm-proxy-router/approvals.json
@@ -181,6 +182,7 @@ catalog:
   path: "~/.config/free-llm-proxy-router/catalog.json"
   enriched_path: "~/.config/free-llm-proxy-router/enriched.json"
   max_age_hours: 24
+  scan_interval: "6h"   # metadata only, disabled when Git sync is in use
   auto_scan_on_start: false
 
   # Git-sync: share one catalog across many proxy instances.
@@ -498,28 +500,21 @@ providers:
 
   - id: kilo-gateway
     name: "Kilo AI Gateway"
-    base_url: "https://api.kilo.ai/api/gateway"
-    api_key_env: "KILO_API_KEY"
+    base_url: "https://ai-gateway.kilo.ai/api/v1"
     enabled: false
-    billing_mode: "free_api"
+    billing_mode: "free_keyless"
     zero_cost_verified: true
-    requires_payment_method: false
-    auto_topup: false
     tos_automated_use: "allowed"
     tos_commercial_use: "unknown"
     trains_on_inputs: "unknown"
-    validation_source: "https://kilo.ai/docs/getting-started/using-kilo-for-free; https://kilo.ai/gateway; /models 200 checked 2026-12-17 (free model pricing 0); handover 2026-12-06 keyless 200 req/h per IP"
-    validation_date: "2026-12-17"
+    validation_source: "https://kilo.ai/docs/gateway/authentication; https://kilo.ai/docs/gateway/usage-and-billing"
+    validation_date: "2026-12-20"
     priority: 16
     timeout: "30s"
     tier_type: "free"
-    # Scan: mixed. Only the default free models are free (the isFree flag on
-    # each listing entry); anonymous use is allowed.
     discovery:
       models_endpoint: "/models"
-      free_detect_field: "isFree"
-      free_detect_value: "true"
-    rate_limit_notes: "200 req/hour per IP on free models."
+    rate_limit_notes: "Shared free-model allowance per IP for anonymous requests. Absolute limit not verified."
 
   - id: routeway
     name: "Routeway"

@@ -13,9 +13,9 @@
   "catalog_status": "truly_free",
   "catalog_category": "permanent",
   "needs": [],
-  "anonymous_key": false,
-  "rate_limit": "200 requests/hour per IP on free models (anonymous use allowed)",
-  "daily_limit": "Default free models only",
+  "anonymous_key": true,
+  "rate_limit": "Shared per-IP free requests, numeric limit unverified",
+  "daily_limit": null,
   "credits": null,
   "models_count": 11,
   "sample_models": [
@@ -28,17 +28,16 @@
   ]
  },
  "endpoint_probe": {
-  "checked_at": "2026-12-17",
+  "checked_at": "2026-12-20",
   "url": "https://ai-gateway.kilo.ai/api/v1/models",
   "http_status": 200,
-  "latency_s": 0.25,
   "result": "reachable_public_models"
  },
  "validation": {
   "status": "deep_validated_docs_and_probe",
-  "checked_at": "2026-12-17",
-  "official_docs": "https://kilo.ai/docs/getting-started/using-kilo-for-free",
-  "notes": "Free models via Kilo Gateway (price-0 entries, e.g. kilo-auto/free). Docs warn Auto Free may route to providers that log prompts and use them to improve services (incl. NVIDIA trial endpoints). Dynamic router model kilo-auto/free is excluded by the strict approval gate. Keyless access (200 req/h per IP) recorded in handover 2026-12-06.",
+  "checked_at": "2026-12-20",
+  "official_docs": "https://kilo.ai/docs/gateway/authentication",
+  "notes": "Anonymous access is officially available for free models, subject to a shared per-IP allowance. Intellect 4 returned 429 and Nemotron 3 Ultra returned 400 in synthetic anonymous probes. No numeric hourly cap confirmed.",
   "free_verified": true,
   "trains_on_inputs": "unknown",
   "tos_commercial_use": "unknown",
@@ -48,7 +47,9 @@
   "admitted": false,
   "ready": false,
   "blocking_reasons": [
-   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)"
+   "REFERENCE_BLOCKED",
+   "Upstream terms and privacy not established",
+   "Successful inference not verified"
   ]
  }
 }
