@@ -164,3 +164,14 @@ be used on other authorized clients.
 ```bash
 python3 scripts/configure-router-clients.py --base-url http://<tailnet-host>:8080/v1
 ```
+
+To add one key to the installed encrypted systemd credential, use the
+single-entry helper in a local administrator terminal. It accepts a variable
+declared by the installed router config, preserves other entries, and prompts
+for the value without echoing it. It applies the credential on the next service
+start. Verify the provider account's hard free-only status separately before
+using the key for inference.
+
+```bash
+sudo bash scripts/add-cachyos-provider-key.sh OPENROUTER_API_KEY
+```
