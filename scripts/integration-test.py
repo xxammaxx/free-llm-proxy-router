@@ -456,6 +456,35 @@ def main():
         else:
             results["harnesses"]["pi"] = {"installed": False, "pass": False, "detail": "pi not found"}
 
+        prime_bin = shutil.which("prime-agent")
+        if prime_bin:
+            prime_home = tmp / "prime-home"
+            config_dir = prime_home / ".prime" / "agent"
+            config_dir.mkdir(parents=True)
+            (config_dir / "models.json").write_text(json.dumps({
+                "providers": {"mockrouter": {
+                    "baseUrl": f"{base}/v1", "api": "openai-completions",
+                    "apiKey": "$MOCK_ROUTER_TOKEN", "authHeader": True,
+                    "headers": {"X-Agent-Id": "prime-agent", "X-Repository": "integration-test/prime-agent"},
+                    "models": [{"id": "mock-model", "name": "Mock Model", "contextWindow": 8192, "maxTokens": 1024}],
+                }},
+            }))
+            workspace = tmp / "prime-work"
+            workspace.mkdir()
+            env = {"HOME": str(prime_home), "XDG_CONFIG_HOME": str(prime_home / ".config"),
+                   "XDG_DATA_HOME": str(prime_home / ".data"), "PATH": os.environ["PATH"], "MOCK_ROUTER_TOKEN": TOKEN}
+            res = run_cmd([prime_bin, "--offline", "--no-session", "--no-skills", "--no-context-files",
+                           "--provider", "mockrouter", "--model", "mock-model", "--print", "Reply with the single word OK."],
+                          env=env, cwd=str(workspace), timeout=45)
+            results["harnesses"]["prime-agent"] = {
+                "installed": True, "exit_code": res["exit_code"], "duration_s": res["duration_s"],
+                "pass": res["exit_code"] == 0 and UPSTREAM_REPLY in res["stdout"],
+                "output_head": (res["stdout"] + "\n" + res["stderr"])[:500],
+                "output_tail": (res["stdout"] + "\n" + res["stderr"])[-500:],
+            }
+        else:
+            results["harnesses"]["prime-agent"] = {"installed": False, "pass": False, "detail": "prime-agent not found"}
+
         # 7. AppBlueprint GatewayProvider contract (Node fetch, same requests it makes).
         node = shutil.which("node")
         if node:
@@ -489,8 +518,6 @@ def main():
         # 8. Harnesses that need separate configuration/installation: record honest status.
         results["harnesses"]["orca"] = {"installed": bool(shutil.which("orca")), "pass": False,
             "detail": "orca CLI installed; worker model configuration is outside the router HTTP contract and needs a dedicated Orca worker profile"}
-        results["harnesses"]["prime-agent"] = {"installed": bool(shutil.which("prime-agent")), "pass": False,
-            "detail": "Prime Agent provider configuration and a real task were not verified"}
         reviewer_skill = Path.home() / ".agents" / "skills" / "universal-agent-reviewer" / "SKILL.md"
         results["harnesses"]["universal-agent-reviewer-skill"] = {"installed": reviewer_skill.is_file(), "pass": False,
             "detail": "No independent model-qualified review was performed"}

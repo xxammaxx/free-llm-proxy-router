@@ -123,7 +123,7 @@ def benchmark(binary, url, token, model, config, root):
 
 
 
-def run(binary, entry, mode, api, bench_binary):
+def run(binary, entry, mode, api, bench_binary, verify_quota):
     model = entry["model_id"]
     result = {
         "observed_at": entry["last_verified_at"], "provider": "kilo-gateway", "model": model,
@@ -207,10 +207,22 @@ def run(binary, entry, mode, api, bench_binary):
                     with HTTP.open(request, timeout=40) as response:
                         text, tools, finish = collect(response, streaming, api)
                         result.update(http_status=response.status, reported_model=response.headers.get("X-Used-Model"),
+                                      approval_status=response.headers.get("X-Approval-Status"),
                                       text_observed=text, tool_calls=len(tools),
                                       expected_function=any(correct_function(call) for call in tools), finish_reason=finish)
                 except urllib.error.HTTPError as error:
                     result.update(http_status=error.code, retry_after=error.headers.get("Retry-After"))
+                if verify_quota and result["http_status"] == 200:
+                    try:
+                        with HTTP.open(request, timeout=5) as response:
+                            result["quota_check"] = {"http": response.status, "blocked_locally": False}
+                    except urllib.error.HTTPError as error:
+                        error.read(LIMIT)
+                        trace_lines = (root / "trace.jsonl").read_text().splitlines()
+                        trace = json.loads(trace_lines[-1])
+                        blocked = trace.get("metadata", {}).get("blocked_examples", [])
+                        result["quota_check"] = {"http": error.code, "blocked_locally":
+                                                 any("QUOTA_EXHAUSTED" in reason for reason in blocked)}
                 error_log = root / "errors.jsonl"
                 if error_log.exists():
                     events = [json.loads(line) for line in error_log.read_text().splitlines()]
@@ -229,14 +241,19 @@ def main():
     parser.add_argument("--mode", choices=["chat", "stream", "tools", "benchmark"], default="tools")
     parser.add_argument("--api", choices=["chat", "responses"], default="chat")
     parser.add_argument("--bench", type=pathlib.Path, help="path to free-llm-bench for --mode benchmark")
+    parser.add_argument("--verify-quota", action="store_true", help="check the second request is blocked by the local one-call quota")
     args = parser.parse_args()
+    if args.verify_quota and args.mode == "benchmark":
+        parser.error("--verify-quota is only available for transport probes")
     if args.api == "responses" and args.mode not in {"stream", "tools"}:
         parser.error("use --mode stream or --mode tools for the Responses probe")
     if args.mode == "benchmark" and args.bench is None:
         parser.error("--mode benchmark requires --bench")
     bench_binary = args.bench.resolve() if args.bench else None
-    result = run(args.proxy.resolve(), free_route(args.model), args.mode, args.api, bench_binary)
+    result = run(args.proxy.resolve(), free_route(args.model), args.mode, args.api, bench_binary, args.verify_quota)
     print(json.dumps(result, indent=2))
+    if args.verify_quota and not result.get("quota_check", {}).get("blocked_locally"):
+        return 1
     if args.mode == "benchmark":
         return 0 if result["failed_requests"] == 0 else 1
     if args.mode == "tools":

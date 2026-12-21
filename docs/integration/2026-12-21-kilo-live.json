@@ -88,5 +88,26 @@
       }
     },
     "reference_verdict": "BLOCKED"
+  },
+  {
+    "observed_at": "2026-12-21T06:06:29.640559+00:00",
+    "provider": "kilo-gateway",
+    "model": "recursive/flint-v1.1:free",
+    "catalog_revision": null,
+    "mode": "tools",
+    "api": "responses",
+    "quality_status": "UNTESTED",
+    "probe_version": 1,
+    "http_status": 200,
+    "reported_model": "recursive/flint-v1.1:free",
+    "approval_status": "UNTESTED",
+    "text_observed": false,
+    "tool_calls": 1,
+    "expected_function": true,
+    "finish_reason": "tool_calls",
+    "quota_check": {
+      "http": 503,
+      "blocked_locally": true
+    }
   }
 ]

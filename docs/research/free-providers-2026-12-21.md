@@ -2,13 +2,16 @@
 
 ## Live technical acceptance
 
-The anonymous Kilo gateway served three real, synthetic requests through an
+The anonymous Kilo gateway served four real, synthetic requests through an
 isolated instance of the existing router. Its catalog advertised zero prices
 for `recursive/flint-v1.1:free`. The requests reported the exact route name.
 Chat SSE delivered a text response and a function call. The Responses
 adapter separately delivered `record_result` with the expected integer
 `42`. The gateway did not expose a build revision for this route. The
-runner used the gateway's default inference settings. There was no API key,
+runner used the gateway's default inference settings. A second request after
+a successful call hit a local one-request quota and returned HTTP 503 with
+`QUOTA_EXHAUSTED` in the trace. The isolated route reported `UNTESTED` in the
+response headers. There was no API key,
 account balance, paid fallback, or persistent production approval involved.
 
 A bounded nine-run sample attempted three repetitions each of functional
@@ -27,7 +30,9 @@ plus the AppBlueprint HTTP contract. Codex was configured with
 stateless text, client functions, function namespaces, and streamed text and
 function events. The server rejects hosted tools, persisted responses, and
 unsupported input item types. The existing production frontend still returns
-HTTP 404 for `/v1/responses` until the host update.
+HTTP 404 for `/v1/responses` until the host update. Prime Agent loaded the
+profile in its model list, but its isolated inference command exited before
+a request reached the router.
 
 ## Reference and qualification
 
@@ -89,6 +94,22 @@ Liquid AI, Hyperbolic, Inception, AgentRouter, AWS Bedrock and Azure AI
 Foundry are still pending an account- and model-specific zero-cost
 validation. Catalog entries and signup credits carry no approval.
 
+### Public catalog spot checks
+
+| Catalog | Examples observed |
+| --- | --- |
+| NVIDIA | `poolside/laguna-xs-2.1`, `thinkingmachines/inkling-2-mini`, `thinkingmachines/inkling-2-small`, `moonshotai/kimi-k3.1-pro`, `minimaxai/minimax-m3.1-flash`, `z-ai/glm-5.3-flash`, and three named Nemotron variants. |
+| ModelScope | `deepseek-ai/DeepSeek-V4.1-Flash-1214`, `moonshotai/Kimi-K3.1-Pro`, `Qwen/Qwen3.8-27B` and `Qwen/Qwen3.8-Flash-Next`. |
+| OrcaRouter | `deepseek/deepseek-v4.1-flash-1214-free` and `z-ai/glm-5.3-flash-free`. Account entitlement and price on a successful call are unverified. |
+| OVHcloud | `Qwen3.8-27B`, `laguna-xs-2.1`, `gpt-oss-120b` and `DeepSeek-V4.1-Flash-1017`. |
+| SambaNova | Catalog includes `GLM-5.3`, `MiniMax-M3.1-Flash` and `gpt-oss-120b`; the limits document excludes the first two from its free list. |
+
+Catalog probes for Groq, FreeInference, OpenCode Zen and Cerebras returned
+HTTP 403 without credentials on this host. These observations establish
+discovery status only. The OpenRouter and Kilo catalogs also list priced
+variants of Gemini 4 Hydrogen, Gemini 3.8 Flash, DeepSeek 1214, MiMo V2.6
+Flash, MiniMax M3.1 Flash/M4 and Kimi K3.1 Pro.
+
 ### Harnesses
 
 Amp's historic ad-supported Free mode is paused. Hobby supplies free
@@ -109,7 +130,9 @@ that its listen address is assigned to `tailscale0`, authenticates against
 the existing systemd router credential, and forwards health plus the three
 inference routes to the loopback backend. The management API stays on
 loopback. The existing production units and provider credentials have not
-been modified.
+been modified. A transient listener on the actual Tailscale address passed
+health and authenticated model listing with a synthetic backend. It rejected
+anonymous model listing and withheld the admin API.
 
 In the local maintenance window, build the binary and run the update script
 with administrator access. The script backs up the old binary and frontend
@@ -121,4 +144,15 @@ qualified model remain pending.
 ```bash
 make build
 sudo bash scripts/deploy-cachyos-update.sh "$PWD/bin/free-llm-proxy"
+```
+
+On CachyOS, the client setup added `free-llm-router/auto` to OpenCode, Pi,
+Oh My Pi, and Prime Agent. The profile uses `FREE_LLM_ROUTER_TOKEN` and leaves
+default model choices intact. OpenCode, Pi and Prime Agent loaded the profile
+in their model lists. Authenticated production inference remains dependent on
+an authorized router token and a qualified route. The setup command can also
+be used on other authorized clients.
+
+```bash
+python3 scripts/configure-router-clients.py --base-url http://<tailnet-host>:8080/v1
 ```
