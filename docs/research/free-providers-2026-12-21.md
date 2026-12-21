@@ -134,12 +134,20 @@ been modified. A transient listener on the actual Tailscale address passed
 health and authenticated model listing with a synthetic backend. It rejected
 anonymous model listing and withheld the admin API.
 
+A separate temporary listener then used the same Tailscale-facing binary and
+a real anonymous Kilo upstream. An authorized remote tailnet peer redeemed a
+short-lived test credential, received HTTP 200 on the authenticated model
+list, and obtained a completion from `recursive/flint-v1.1:free`. The local
+host confirmed HTTP 200 on health and authenticated listing, HTTP 401 on
+anonymous listing, and HTTP 404 on the admin API. The listener and test
+credential were removed after the check. [Remote acceptance evidence](../integration/2026-12-21-tailnet-live.json).
+
 In the local maintenance window, build the binary and run the update script
 with administrator access. The script backs up the old binary and frontend
 override and restores them if its post-update checks fail. It tests health,
 bearer denial, an authenticated model list, and management endpoint isolation.
-Authenticated checks from multiple hosts and a normal coding task using a
-qualified model remain pending.
+Authenticated production checks from additional peers and a normal coding
+task using a qualified model remain pending.
 
 ```bash
 make build
