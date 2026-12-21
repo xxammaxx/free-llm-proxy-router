@@ -476,3 +476,27 @@ func TestUnreadableApprovalsPreventPreviouslyQualifiedRouting(t *testing.T) {
 		t.Fatalf("unreadable approval store did not block: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestApprovalDisabledDoesNotClaimQualification(t *testing.T) {
+	f := newGateFixture(t, false, nil)
+	f.cfg.Proxy.RequireModelApproval = false
+	f.start()
+	rec := f.post(t, `{"model":"mock-model","messages":[{"role":"user","content":"hi"}]}`, nil)
+	if rec.Code != http.StatusOK || rec.Header().Get("X-Approval-Status") != string(approval.StatusUntested) {
+		t.Fatalf("diagnostic routing must not claim qualification: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestExplicitStrictRouteDoesNotFallBackAfterFailure(t *testing.T) {
+	f := newGateFixture(t, true, func(p *config.ProviderConfig, _ *catalog.CatalogEntry) {
+		p.FreeLimits.RequestsPerDay = 1
+	})
+	request := `{"model":"mock-model","messages":[{"role":"user","content":"hi"}]}`
+	if rec := f.post(t, request, nil); rec.Code != http.StatusOK {
+		t.Fatalf("first request failed: %d %s", rec.Code, rec.Body.String())
+	}
+	rec := f.post(t, request, nil)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "requested_model_unavailable") || f.calls.Load() != 1 {
+		t.Fatalf("strict explicit route was not paused: %d %s", rec.Code, rec.Body.String())
+	}
+}

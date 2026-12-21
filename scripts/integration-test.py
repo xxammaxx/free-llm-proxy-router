@@ -311,7 +311,7 @@ def main():
         }, timeout=10)
         results["tests"]["provenance_action_code_change"] = {"pass": act.status_code == 201, "status": act.status_code, "body": act.text[:200]}
 
-        # 5. Real harness: Codex CLI (custom model_provider, wire_api chat).
+        # 5. Real harness: Codex CLI with the stateless Responses adapter.
         codex_bin = shutil.which("codex")
         if codex_bin:
             codex_home = tmp / "codex-home"
@@ -323,11 +323,12 @@ def main():
                 'model_provider = "mockrouter"\n'
                 'model_reasoning_effort = "low"\n'
                 'approval_policy = "never"\n'
+                'web_search = "disabled"\n'
                 '[model_providers.mockrouter]\n'
                 'name = "Mock Router"\n'
                 f'base_url = "{base}/v1"\n'
                 'env_key = "MOCK_ROUTER_TOKEN"\n'
-                'wire_api = "chat"\n'
+                'wire_api = "responses"\n'
                 '[model_providers.mockrouter.http_headers]\n'
                 'X-Agent-Id = "codex-cli"\n'
                 'X-Repository = "integration-test/codex"\n'
@@ -341,7 +342,7 @@ def main():
             results["harnesses"]["codex-cli"] = {
                 "installed": True, "exit_code": res["exit_code"], "duration_s": res["duration_s"],
                 "pass": res["exit_code"] == 0 and UPSTREAM_REPLY in combined,
-                "detail": ("codex-cli 0.178.0 rejects wire_api=chat ('no longer supported'); it requires the Responses API, which this router does not implement" if "wire_api" in combined and "no longer supported" in combined else combined[-300:]),
+                "detail": combined[-300:],
                 "output_tail": combined[-600:],
             }
         else:

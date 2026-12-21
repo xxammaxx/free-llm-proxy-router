@@ -28,10 +28,10 @@
   "result": "reachable_public_models"
  },
  "validation": {
-  "status": "deep_validated_probe",
-  "checked_at": "2026-12-17",
+  "status": "conflicting_official_sources",
+  "checked_at": "2026-12-21",
   "official_docs": "https://api.sambanova.ai/v1/models",
-  "notes": "/models returns 4 models with non-zero pricing fields (HTTP 200). Trial credits per catalog -> blocked by zero-cost policy.",
+  "notes": "The model limits page lists a no-card preview tier, but the account plans page requires a payment method and credit purchase for a first call. Deployment entitlement remains unverified.",
   "free_verified": false,
   "trains_on_inputs": "unknown",
   "tos_commercial_use": "unknown",
@@ -41,8 +41,8 @@
   "admitted": false,
   "ready": false,
   "blocking_reasons": [
-   "model_approval: UNTESTED",
-   "zero_cost: not verified"
+   "COST_RISK",
+   "Preview terms restrict production"
   ]
  }
 }

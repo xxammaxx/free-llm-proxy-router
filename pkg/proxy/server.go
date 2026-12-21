@@ -227,6 +227,7 @@ func (s *Server) Start(ctx context.Context) error {
 
 	inference := http.NewServeMux()
 	inference.HandleFunc("/v1/chat/completions", s.handleChatCompletions)
+	inference.HandleFunc("/v1/responses", s.handleResponses)
 	inference.HandleFunc("/v1/models", s.handleModels)
 	inference.HandleFunc("/v1/completions", s.handleCompletions)
 	mux.Handle("/v1/", authMiddleware(cfg.Proxy.AuthToken, inference))
@@ -585,6 +586,13 @@ func (s *Server) serveDirectModel(w http.ResponseWriter, r *http.Request, conf *
 		writeError(w, http.StatusForbidden, "permission_error", "model_not_approved", msg)
 		return
 	}
+	if conf.gate.Strict() {
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfterSeconds(s.rateLimiter.EarliestRecovery())))
+		trace.Finish("requested_model_unavailable", http.StatusServiceUnavailable, "")
+		writeError(w, http.StatusServiceUnavailable, "server_error", "requested_model_unavailable",
+			"the explicitly requested route is unavailable")
+		return
+	}
 	// Model found but all direct attempts failed — fall back to strategy chain.
 	log.Printf("direct route: all providers failed for %q — falling back to strategy chain", req.Model)
 	req.Model = ""
@@ -843,7 +851,7 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 			if st != nil && st.gate != nil {
 				v := st.gate.modelVerdict(st.cfg, e, time.Now())
 				if v.Allowed {
-					entry.ApprovalStatus = string(approval.StatusPassed)
+					entry.ApprovalStatus = string(v.Status)
 				} else if st.gate.Strict() {
 					continue
 				}

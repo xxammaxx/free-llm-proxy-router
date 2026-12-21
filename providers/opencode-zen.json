@@ -30,21 +30,21 @@
   "result": "reachable_public_models"
  },
  "validation": {
-  "status": "deep_validated_docs_and_probe",
-  "checked_at": "2026-12-20",
-  "official_docs": "https://opencode.ai/docs/console/models/",
-  "notes": "The catalog returned 144 entries in a curl probe and denied a Python client in a repeat probe. Official docs list free chat models as well as Responses models. DeepSeek V4.1 Flash 1214 Free is time-limited, with zero retention and no training stated.",
+  "status": "external_free_inference_restricted",
+  "checked_at": "2026-12-21",
+  "official_docs": "https://opencode.ai/docs/console/harnesses",
+  "notes": "Free chat models are restricted to use within OpenCode. The documented HTTP 403 applies to external harnesses even with a Console API key. The public catalog is discovery evidence only.",
   "free_verified": null,
   "trains_on_inputs": "unknown",
   "tos_commercial_use": "unknown",
-  "tos_automated_use": "allowed"
+  "tos_automated_use": "restricted"
  },
  "router": {
   "admitted": false,
   "ready": false,
   "blocking_reasons": [
-   "REFERENCE_BLOCKED",
-   "Account entitlement and production route not verified"
+   "TOS_RESTRICTED",
+   "REFERENCE_BLOCKED"
   ]
  }
 }

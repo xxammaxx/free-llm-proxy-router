@@ -34,10 +34,10 @@
   "result": "reachable_public_models"
  },
  "validation": {
-  "status": "deep_validated_docs_and_probe",
-  "checked_at": "2026-12-20",
+  "status": "technical_inference_verified",
+  "checked_at": "2026-12-21",
   "official_docs": "https://kilo.ai/docs/gateway/authentication",
-  "notes": "Anonymous access is officially available for free models, subject to a shared per-IP allowance. Intellect 4 returned 429 and Nemotron 3 Ultra returned 400 in synthetic anonymous probes. No numeric hourly cap confirmed.",
+  "notes": "An anonymous test on this route through an isolated router verified text streaming and client function calling for recursive/flint-v1.1:free. The shared per-IP numeric quota is unpublished. The application and model remain gated for regular traffic.",
   "free_verified": true,
   "trains_on_inputs": "unknown",
   "tos_commercial_use": "unknown",
@@ -48,8 +48,7 @@
   "ready": false,
   "blocking_reasons": [
    "REFERENCE_BLOCKED",
-   "Upstream terms and privacy not established",
-   "Successful inference not verified"
+   "Upstream terms and privacy not established"
   ]
  }
 }

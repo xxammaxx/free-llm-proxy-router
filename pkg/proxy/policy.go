@@ -76,7 +76,7 @@ func (g *Gate) CheckEntry(p *config.ProviderConfig, e catalog.CatalogEntry, now 
 		}
 		return gateVerdict{Allowed: true, Status: eff.Status, Reason: eff.Reason, Record: eff.Record}
 	}
-	return gateVerdict{Allowed: true, Status: approval.StatusPassed, Reason: "approval gate disabled"}
+	return gateVerdict{Allowed: true, Status: approval.StatusUntested, Reason: "approval gate disabled"}
 }
 
 // ErrNoApprovedModels is returned when every free candidate is blocked by the
@@ -232,13 +232,12 @@ func (t *Trace) BeginAttempt(providerID, modelID string) {
 	defer t.mu.Unlock()
 	if t.lastAttempt != nil && (t.lastAttempt.provider != providerID || t.lastAttempt.model != modelID) {
 		t.switches = append(t.switches, provenance.Switch{
-			Time:           time.Now().UTC(),
-			FromProvider:   t.lastAttempt.provider,
-			FromModel:      t.lastAttempt.model,
-			ToProvider:     providerID,
-			ToModel:        modelID,
-			Reason:         t.lastAttempt.reason,
-			ApprovalStatus: string(approval.StatusPassed),
+			Time:         time.Now().UTC(),
+			FromProvider: t.lastAttempt.provider,
+			FromModel:    t.lastAttempt.model,
+			ToProvider:   providerID,
+			ToModel:      modelID,
+			Reason:       t.lastAttempt.reason,
 		})
 	}
 }

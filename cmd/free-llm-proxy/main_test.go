@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"testing"
 
@@ -77,5 +78,40 @@ func TestRescanCatalogDropsRemovedFreeGatewayRoutes(t *testing.T) {
 	}
 	if len(current.Entries) != 0 {
 		t.Fatalf("previous pricing survived a successful scan: %+v", current.Entries)
+	}
+}
+
+func TestTailnetFrontendRoutesOnlyPublicInference(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/health" && r.Header.Get("Authorization") != "Bearer client-token" {
+			t.Error("authorization was not forwarded")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer backend.Close()
+	target, err := url.Parse(backend.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := tailnetHandler(target, "client-token")
+	for _, test := range []struct {
+		method, path, token string
+		want                int
+	}{
+		{"GET", "/health", "", 204},
+		{"GET", "/v1/models", "", 401},
+		{"GET", "/v1/models", "Bearer wrong", 401},
+		{"GET", "/v1/models", "Bearer client-token", 204},
+		{"POST", "/v1/responses", "Bearer client-token", 204},
+		{"POST", "/v1/chat/completions", "Bearer client-token", 204},
+		{"GET", "/api/v1/status", "Bearer client-token", 404},
+	} {
+		request := httptest.NewRequest(test.method, test.path, nil)
+		request.Header.Set("Authorization", test.token)
+		res := httptest.NewRecorder()
+		h.ServeHTTP(res, request)
+		if res.Code != test.want {
+			t.Errorf("%s %s: got %d, want %d", test.method, test.path, res.Code, test.want)
+		}
 	}
 }

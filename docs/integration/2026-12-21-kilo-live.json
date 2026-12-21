@@ -1,0 +1,92 @@
+[
+  {
+    "observed_at": "2026-12-21T05:50:22.620203+00:00",
+    "provider": "kilo-gateway",
+    "model": "recursive/flint-v1.1:free",
+    "catalog_revision": null,
+    "mode": "tools",
+    "quality_status": "UNTESTED",
+    "probe_version": 1,
+    "http_status": 200,
+    "reported_model": "recursive/flint-v1.1:free",
+    "text_observed": false,
+    "tool_calls": 1,
+    "finish_reason": "tool_calls"
+  },
+  {
+    "observed_at": "2026-12-21T05:50:48.635816+00:00",
+    "provider": "kilo-gateway",
+    "model": "recursive/flint-v1.1:free",
+    "catalog_revision": null,
+    "mode": "stream",
+    "quality_status": "UNTESTED",
+    "probe_version": 1,
+    "http_status": 200,
+    "reported_model": "recursive/flint-v1.1:free",
+    "text_observed": true,
+    "tool_calls": 0,
+    "finish_reason": "stop"
+  },
+  {
+    "observed_at": "2026-12-21T05:58:33.726154+00:00",
+    "provider": "kilo-gateway",
+    "model": "recursive/flint-v1.1:free",
+    "catalog_revision": null,
+    "mode": "tools",
+    "api": "responses",
+    "quality_status": "UNTESTED",
+    "probe_version": 1,
+    "http_status": 200,
+    "reported_model": "recursive/flint-v1.1:free",
+    "text_observed": false,
+    "tool_calls": 1,
+    "expected_function": true,
+    "finish_reason": "tool_calls"
+  },
+  {
+    "observed_at": "2026-12-21T05:59:14.797898+00:00",
+    "provider": "kilo-gateway",
+    "model": "recursive/flint-v1.1:free",
+    "catalog_revision": null,
+    "mode": "benchmark",
+    "api": "chat",
+    "quality_status": "UNTESTED",
+    "probe_version": 1,
+    "runs_per_task": 3,
+    "tasks_hash": "sha256:c2c78fe8595e06a8552ae100e614dc324f37c3faa6f978aeebee78f6cd1077d0",
+    "benchmark_run_id": "quality-20261221T055914Z-f462d334",
+    "inference_profile": "gateway defaults",
+    "failed_requests": 3,
+    "categories": {
+      "bug_fixing": {
+        "category": "bug_fixing",
+        "score": 0,
+        "tasks": 1,
+        "runs": 3,
+        "critical": true
+      },
+      "consistency": {
+        "category": "consistency",
+        "score": 0.3333333333333333,
+        "tasks": 3,
+        "runs": 9,
+        "critical": true
+      },
+      "functional_code": {
+        "category": "functional_code",
+        "score": 1,
+        "tasks": 1,
+        "runs": 3,
+        "critical": true
+      },
+      "hidden_regression": {
+        "category": "hidden_regression",
+        "score": 0,
+        "tasks": 1,
+        "runs": 3,
+        "critical": true
+      }
+    },
+    "reference_verdict": "BLOCKED"
+  }
+]

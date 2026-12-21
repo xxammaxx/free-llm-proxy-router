@@ -43,6 +43,7 @@ func main() {
 	root.Flags().IntVarP(&port, "port", "p", 0, "override proxy port (default from config: 8080)")
 	root.Flags().BoolVar(&allowNoAuth, "allow-no-auth", false, "allow a non-loopback --host without proxy.auth_token (access must be restricted some other way)")
 	root.Flags().StringVarP(&stratName, "strategy", "s", "", "override strategy name")
+	root.AddCommand(tailnetCommand())
 
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
