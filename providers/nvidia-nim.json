@@ -11,34 +11,32 @@
  "auth": "api_key",
  "free_tier": {
   "catalog_status": "truly_free",
-  "catalog_category": "permanent",
+  "catalog_category": "trial",
   "needs": [],
   "anonymous_key": false,
-  "rate_limit": "~40 RPM (varies per model, not published)",
-  "daily_limit": "-",
+  "rate_limit": null,
+  "daily_limit": null,
   "credits": "No published credit amount: free, rate-limited trial endpoints for development",
-  "models_count": 16,
+  "models_count": null,
   "sample_models": [
+   "minimaxai/minimax-m3.1-flash",
+   "moonshotai/kimi-k3.1-pro",
    "z-ai/glm-5.3-flash",
-   "nvidia/riva-translate-4b-instruct-v2",
-   "nvidia/cosmos-reason2-8b",
-   "meta/muse-glimmer-30b",
-   "google/gemma-3-12b-it",
-   "nvidia/nemotron-3.5-bolt-e4b"
+   "nvidia/nemotron-3-ultra-550b-a55b",
+   "nvidia/nemotron-3.5-lightning-30b-a3b"
   ]
  },
  "endpoint_probe": {
-  "checked_at": "2026-12-17",
+  "checked_at": "2026-12-20",
   "url": "https://integrate.api.nvidia.com/v1/models",
   "http_status": 200,
-  "latency_s": 0.24,
   "result": "reachable_public_models"
  },
  "validation": {
   "status": "deep_validated_probe",
-  "checked_at": "2026-12-17",
-  "official_docs": "https://integrate.api.nvidia.com/v1/models",
-  "notes": "/models reachable (HTTP 200). Handover records finite free trial credits; Kilo docs state NVIDIA trial endpoints log data for improvement. Billing classified credit -> blocked by zero-cost policy.",
+  "checked_at": "2026-12-20",
+  "official_docs": "https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf",
+  "notes": "The public catalog listed 33 entries, including MiniMax M3.1 Flash, Kimi K3.1 Pro, GLM-5.3 Flash, Nemotron 3 Ultra and several 3.5 variants. Hosted Trial terms exclude production. Catalog visibility does not establish entitlement.",
   "free_verified": false,
   "trains_on_inputs": "unknown",
   "tos_commercial_use": "unknown",
@@ -48,8 +46,8 @@
   "admitted": false,
   "ready": false,
   "blocking_reasons": [
-   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
-   "zero_cost: not verified"
+   "TOS_RESTRICTED",
+   "REFERENCE_BLOCKED"
   ]
  }
 }

@@ -14,31 +14,28 @@
   "catalog_category": "renewable",
   "needs": [],
   "anonymous_key": false,
-  "rate_limit": "20 requests/minute",
-  "daily_limit": "50 requests/day (up to 1000 with $10 topup)",
+  "rate_limit": "20 requests/minute on :free variants",
+  "daily_limit": "50 requests/day in the low-credit tier",
   "credits": null,
   "models_count": 14,
   "sample_models": [
-   "google/gemma-4-31b-it:free",
+   "z-ai/glm-5.3:free",
+   "prime-intellect/intellect-4:free",
    "nvidia/nemotron-3-ultra-550b-a55b:free",
-   "recursive/flint-v1.0:free",
-   "nvidia/nemotron-3.5-super-vl:free",
-   "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-   "google/gemma-4-26b-a4b-it:free"
+   "google/gemma-4-31b-it:free"
   ]
  },
  "endpoint_probe": {
-  "checked_at": "2026-12-17",
+  "checked_at": "2026-12-20",
   "url": "https://openrouter.ai/api/v1/models",
   "http_status": 200,
-  "latency_s": 0.22,
   "result": "reachable_public_models"
  },
  "validation": {
   "status": "deep_validated_docs_and_probe",
-  "checked_at": "2026-12-17",
-  "official_docs": "https://openrouter.ai/docs/faq",
-  "notes": "Free models are those with zero prompt/completion price (:free). Free daily limit is account-level (50 req/day without balance per handover 2026-12-06; paid balance raises it). Strict mode disables openrouter/free and the models[] array because the actual model would not be verifiable. Privacy varies by upstream provider.",
+  "checked_at": "2026-12-20",
+  "official_docs": "https://openrouter.ai/docs/api_reference/limits",
+  "notes": "The public catalog listed 14 :free IDs with zero input and output prices, including two moving aliases excluded by policy. Account quota and upstream privacy were not verified.",
   "free_verified": true,
   "trains_on_inputs": "unknown",
   "tos_commercial_use": "unknown",
@@ -48,7 +45,8 @@
   "admitted": false,
   "ready": false,
   "blocking_reasons": [
-   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)"
+   "REFERENCE_BLOCKED",
+   "Upstream terms and privacy not established"
   ]
  }
 }

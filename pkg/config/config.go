@@ -39,9 +39,10 @@ type FilterConfig struct {
 type ProxyConfig struct {
 	// Host is the listen address. Default 127.0.0.1: the proxy spends your
 	// provider quotas, so exposing it to the network is opt-in.
-	Host      string `mapstructure:"host"`
-	Port      int    `mapstructure:"port"`
-	AuthToken string `mapstructure:"auth_token"`
+	Host       string `mapstructure:"host"`
+	Port       int    `mapstructure:"port"`
+	AuthToken  string `mapstructure:"auth_token"`
+	AdminToken string `mapstructure:"admin_token"`
 	// AllowNoAuth lets the proxy listen on a non-loopback host without
 	// auth_token. Off by default: an exposed, tokenless proxy lets anyone who
 	// can reach the port spend your provider quotas. The Docker image sets it
@@ -77,7 +78,7 @@ type ProxyConfig struct {
 	ZeroCost bool `mapstructure:"zero_cost"`
 
 	// RequireModelApproval (default true) only routes to models whose
-	// provider+model+version+inference configuration has a PASSED benchmark
+	// provider+model+version+inference configuration has a QUALIFIED benchmark
 	// approval in the approval store. Everything else is blocked.
 	RequireModelApproval bool `mapstructure:"require_model_approval"`
 
@@ -134,6 +135,7 @@ type CatalogConfig struct {
 	EnrichedPath    string        `mapstructure:"enriched_path"`
 	MaxAgeHours     int           `mapstructure:"max_age_hours"`
 	AutoScanOnStart bool          `mapstructure:"auto_scan_on_start"`
+	ScanInterval    time.Duration `mapstructure:"scan_interval"`
 	GitSync         GitSyncConfig `mapstructure:"git_sync"`
 }
 
@@ -254,6 +256,10 @@ func Load(path string) (*Config, error) {
 	// the override is explicit.
 	if v := lookupEnv("PROXY_AUTH_TOKEN"); v != "" {
 		cfg.Proxy.AuthToken = v
+	}
+
+	if v := lookupEnv("PROXY_ADMIN_TOKEN"); v != "" {
+		cfg.Proxy.AdminToken = v
 	}
 
 	mu.Lock()

@@ -4,9 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -20,9 +20,11 @@ import (
 // comments) is held in prefix and replayed first, so the client sees the
 // stream exactly as the provider sent it.
 type upstreamStream struct {
-	prefix  []byte
-	rest    *bufio.Reader
-	closers []func()
+	prefix        []byte
+	rest          *bufio.Reader
+	closers       []func()
+	expectedModel string
+	usage         completionUsage
 }
 
 // Close releases the upstream connection and the contexts that bound it.
@@ -62,16 +64,20 @@ const streamReadBuffer = 32 << 10
 // Events follow the SSE spec: "data:" lines are joined until a blank line.
 // Memory stays bounded by maxStreamPrefix whatever the provider sends: past
 // it the stream is committed and piped as is.
-func peekStream(status int, header http.Header, body io.Reader, progress func()) (*Response, error) {
+func peekStream(status int, header http.Header, body io.Reader, progress func(), expectedModel string) (*Response, error) {
 	br := bufio.NewReaderSize(body, streamReadBuffer)
 	var prefix, line, data bytes.Buffer
 	usedModel := ""
+	var usage completionUsage
 	commit := func() *Response {
+		if expectedModel != "" && usedModel != expectedModel {
+			return &Response{StatusCode: http.StatusBadGateway}
+		}
 		return &Response{
 			StatusCode: status,
 			Header:     header,
 			UsedModel:  usedModel,
-			stream:     &upstreamStream{prefix: prefix.Bytes(), rest: br},
+			stream:     &upstreamStream{prefix: prefix.Bytes(), rest: br, expectedModel: expectedModel, usage: usage},
 		}
 	}
 	// dispatch handles one complete event; a non-nil result ends the peek.
@@ -86,13 +92,22 @@ func peekStream(status int, header http.Header, body io.Reader, progress func())
 		}
 		var chunk streamChunk
 		if json.Unmarshal(payload, &chunk) != nil {
+			if expectedModel != "" {
+				return &Response{StatusCode: http.StatusBadGateway}
+			}
 			return nil
 		}
 		if chunk.Error != nil {
 			return &Response{StatusCode: streamErrorStatus(chunk.Error), Header: header, Body: append([]byte(nil), payload...)}
 		}
+		if expectedModel != "" && chunk.Model != "" && chunk.Model != expectedModel {
+			return &Response{StatusCode: http.StatusBadGateway}
+		}
 		if usedModel == "" {
 			usedModel = chunk.Model
+		}
+		if chunk.Usage != nil {
+			usage = *chunk.Usage
 		}
 		if chunk.hasContent() {
 			return commit()
@@ -110,6 +125,9 @@ func peekStream(status int, header http.Header, body io.Reader, progress func())
 		}
 		if err == bufio.ErrBufferFull {
 			if prefix.Len() > maxStreamPrefix {
+				if expectedModel != "" {
+					return &Response{StatusCode: http.StatusBadGateway}, nil
+				}
 				return commit(), nil // a runaway line: stop buffering, pass it on
 			}
 			continue
@@ -137,6 +155,9 @@ func peekStream(status int, header http.Header, body io.Reader, progress func())
 			return &Response{StatusCode: status, Header: header, Body: prefix.Bytes(), emptyStream: true}, nil
 		}
 		if prefix.Len() > maxStreamPrefix {
+			if expectedModel != "" {
+				return &Response{StatusCode: http.StatusBadGateway}, nil
+			}
 			return commit(), nil
 		}
 	}
@@ -160,8 +181,9 @@ func streamErrorStatus(e any) int {
 }
 
 type streamChunk struct {
-	Model   string `json:"model"`
-	Error   any    `json:"error"`
+	Model   string           `json:"model"`
+	Error   any              `json:"error"`
+	Usage   *completionUsage `json:"usage"`
 	Choices []struct {
 		Delta struct {
 			Content          any   `json:"content"`
@@ -205,7 +227,7 @@ func (c streamChunk) hasReasoning() bool {
 // writeUpstreamStream pipes a committed provider stream to the client,
 // flushing as bytes arrive. Once the first byte is written the status is
 // final; an upstream failure after that can only end the stream.
-func writeUpstreamStream(w http.ResponseWriter, resp *Response) {
+func writeUpstreamStream(w http.ResponseWriter, resp *Response) error {
 	s := resp.stream
 	defer s.Close()
 
@@ -227,40 +249,82 @@ func writeUpstreamStream(w http.ResponseWriter, resp *Response) {
 	var end streamEnd
 	end.observe(s.prefix)
 	if _, err := w.Write(s.prefix); err != nil {
-		return
+		return err
 	}
 	flush()
 	buf := make([]byte, 16<<10)
 	for {
-		n, err := s.rest.Read(buf)
-		if n > 0 {
-			end.observe(buf[:n])
-			if _, werr := w.Write(buf[:n]); werr != nil {
-				return // client went away; Close cancels the upstream call
+		data := buf
+		var err error
+		if s.expectedModel != "" {
+			data, err = s.readVerifiedEvent()
+		} else {
+			var n int
+			n, err = s.rest.Read(buf)
+			data = buf[:n]
+		}
+		if len(data) > 0 {
+			end.observe(data)
+			if _, werr := w.Write(data); werr != nil {
+				return werr
 			}
 			flush()
 		}
-		if err != nil {
-			// A stream that just stops looks like a complete, shorter answer
-			// to an SDK, so a cut is always said: a read error (request
-			// deadline, upstream reset), or a clean EOF before the provider
-			// finished (it closed the connection without [DONE] or a
-			// finish_reason). If the client is the one that left, this write
-			// fails harmlessly.
-			if err == io.EOF && end.complete() {
-				return
-			}
-			if err == io.EOF {
-				err = io.ErrUnexpectedEOF
-			}
-			// The raw error stays in the server log only: it can carry
-			// internal addresses or provider detail (e.g. "read tcp
-			// 10.0.0.5:51234->…: connection reset by peer").
-			log.Printf("stream: upstream ended mid-stream: %v", err)
-			writeStreamError(w, "upstream stream interrupted")
-			flush()
-			return
+		if err == nil {
+			continue
 		}
+		if err == io.EOF && end.complete() {
+			return nil
+		}
+		writeStreamError(w, "upstream stream interrupted")
+		flush()
+		return err
+	}
+}
+
+// readVerifiedEvent validates the model on each complete SSE event before any
+// of that event is forwarded. Only a bounded event is kept in memory.
+func (s *upstreamStream) readVerifiedEvent() ([]byte, error) {
+	var raw, data bytes.Buffer
+	lineStart := 0
+	for {
+		part, err := s.rest.ReadSlice('\n')
+		if err != nil && err != io.EOF && err != bufio.ErrBufferFull {
+			return nil, err
+		}
+		if raw.Len()+len(part) > maxStreamPrefix {
+			return nil, errors.New("SSE event exceeds size limit")
+		}
+		raw.Write(part)
+		if err == bufio.ErrBufferFull {
+			continue
+		}
+		trimmed := bytes.TrimRight(raw.Bytes()[lineStart:], "\r\n")
+		lineStart = raw.Len()
+		if bytes.HasPrefix(trimmed, []byte("data:")) {
+			data.Write(bytes.TrimSpace(trimmed[len("data:"):]))
+			data.WriteByte('\n')
+		}
+		if len(trimmed) > 0 && err == nil {
+			continue
+		}
+		payload := bytes.TrimSpace(data.Bytes())
+		if len(payload) > 0 && !bytes.Equal(payload, []byte("[DONE]")) {
+			var chunk streamChunk
+			if json.Unmarshal(payload, &chunk) != nil {
+				return nil, errors.New("invalid SSE event")
+			}
+			if chunk.Model != "" && chunk.Model != s.expectedModel {
+				return nil, errors.New("SSE model differs from approved model")
+			}
+			if chunk.Error != nil {
+				return nil, errors.New("upstream SSE error")
+			}
+			if chunk.Usage != nil {
+				s.usage = *chunk.Usage
+			}
+		}
+		return raw.Bytes(), err
 	}
 }
 

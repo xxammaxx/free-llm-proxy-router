@@ -3,7 +3,7 @@
 The router speaks the OpenAI Chat Completions API at
 `http://<router>:8080/v1` (or `:8090/v1` privacy profile) with Bearer auth.
 Point any harness at it with `OPENAI_BASE_URL` / `OPENAI_API_BASE` and
-`OPENAI_API_KEY=<proxy token>`. Model requests only route to `PASSED`
+`OPENAI_API_KEY=<proxy token>`. Model requests only route to `QUALIFIED`
 zero-cost bindings; everything else pauses with a clear 503/403.
 
 ## Verified in this environment (2026-12-17)
@@ -99,7 +99,7 @@ that exact flow and passed. For production, pin a specific approved model ID
    `X-Git-Worktree`, `X-Commit`.
 2. Automated tests run deterministically (not an LLM gate).
 3. Review uses a different approved model family than implementation; reviewers
-   must also be `PASSED`.
+   must also be `QUALIFIED`.
 4. Review results, test results and the code-change commit are posted to
    `/api/v1/provenance/actions` (`type: "review"`, `"test_run"`, `"code_change"`).
 5. A failed review cannot be overridden without a new review record naming the

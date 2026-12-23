@@ -34,8 +34,9 @@ func NewDispatcher() *Dispatcher {
 // ScanAll runs all enabled provider scanners and merges the results.
 func (d *Dispatcher) ScanAll(ctx context.Context, providers []config.ProviderConfig) (*catalog.Catalog, error) {
 	cat := &catalog.Catalog{
-		Version:   1,
-		UpdatedAt: time.Now(),
+		Version:          1,
+		UpdatedAt:        time.Now(),
+		ScannedProviders: make(map[string]bool),
 	}
 
 	for _, p := range providers {
@@ -53,6 +54,9 @@ func (d *Dispatcher) ScanAll(ctx context.Context, providers []config.ProviderCon
 		if err != nil {
 			log.Printf("scan: %s error: %v — continuing", p.ID, err)
 			continue
+		}
+		if len(entries) > 0 || p.ID == "openrouter" || p.ID == "kilo-gateway" {
+			cat.ScannedProviders[p.ID] = true
 		}
 		entries = dropNonChat(entries)
 		cat.Entries = append(cat.Entries, entries...)
@@ -76,7 +80,7 @@ func dropNonChat(entries []catalog.CatalogEntry) []catalog.CatalogEntry {
 // scannerFor returns the ProviderScanner for the given provider ID.
 func (d *Dispatcher) scannerFor(providerID string) ProviderScanner {
 	switch providerID {
-	case "openrouter":
+	case "openrouter", "kilo-gateway":
 		return &OpenRouterScanner{Client: d.client}
 	case "groq":
 		return &GroqScanner{Client: d.client}

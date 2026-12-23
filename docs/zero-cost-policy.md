@@ -9,7 +9,7 @@ There is no automatic paid fallback and no ranking-based bypass.
 | Key | Default | Meaning |
 |---|---|---|
 | `zero_cost` | `true` | Only providers with verified zero-cost billing are allowed. Credit/paid/unknown providers and paid features are rejected. |
-| `require_model_approval` | `true` | Only a `PASSED` approval binding for the exact provider + model + version + inference config is routable. |
+| `require_model_approval` | `true` | Only a `QUALIFIED` approval binding for the exact provider + model + version + inference config is routable. |
 | `commercial_use` | `true` | Treat usage as commercial; providers whose terms do not explicitly allow commercial use are blocked. |
 | `require_no_training` | `true` | Block providers whose inputs may be used for model training (or whose policy is unknown). |
 | `approval_path` | state dir `approvals.json` | Persistent approval store. |
@@ -40,7 +40,7 @@ Unknown/missing values are treated as unsafe, never as "free".
 2. Billing/zero-cost checks (`COST_RISK`).
 3. Terms and privacy checks (`TOS_RESTRICTED`).
 4. Dynamic router models (`auto`, `openrouter/free`, `kilo-auto/free`, `*/auto`, `*/free`) are rejected in strict mode because the model that actually answers is not verifiable.
-5. Approval binding: exact `provider_id`, `model_id`, `base_url`, `model_version`, catalog fingerprint and inference config hash must match a `PASSED` record; mismatches become `REVALIDATION_REQUIRED` (`UNTESTED` if no record exists).
+5. Approval binding: exact `provider_id`, `model_id`, `base_url`, `model_version`, catalog fingerprint and inference config hash must match a `QUALIFIED` record; mismatches become `REVALIDATION_REQUIRED` (`UNTESTED` if no record exists).
 6. Quota reservation (`QUOTA_EXHAUSTED`, auto-resumes at the provider reset time).
 7. Only then is the provider called. `X-Used-Provider`, `X-Used-Model`, `X-Approval-Status` and `X-Request-Id` are returned.
 
@@ -64,7 +64,14 @@ scope, daily/weekly/monthly reset at the configured UTC hour). Before an
 upstream call the proxy reserves the estimated prompt plus output budget
 (`max_tokens`, else `free_limits.max_output_tokens`, else 1024). A response's
 `usage` settles the reservation; unknown stream usage keeps the conservative
-estimate. Exhaustion marks the approval `QUOTA_EXHAUSTED` with `ResumeStatus=PASSED`
+estimate. Exhaustion marks the approval `QUOTA_EXHAUSTED` with `ResumeStatus=QUALIFIED`
 and `QuotaResetAt`; after the reset time the model resumes automatically
 without manual intervention. Rate-limit headers, Retry-After, cooldowns and
 the existing reliability circuit breaker continue to work as before.
+
+OpenRouter and Kilo Gateway require an explicit `:free` ID and a catalog price check from the last 24 hours. If price verification expires or the catalog changes, the route is blocked. Strict chat requests use router-controlled inference settings, omit provider routing extensions and reject provider-executed tools.
+
+Set `catalog.scan_interval` for periodic metadata scans without inference.
+A successful gateway scan with no eligible model entries removes its previous
+routes. A failed scan leaves its previous entries subject to the 24-hour
+verification limit.

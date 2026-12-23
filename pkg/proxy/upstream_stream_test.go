@@ -399,7 +399,7 @@ func TestPeekStream_PrefixIsBounded(t *testing.T) {
 	}
 	in.WriteString(sseHello + sseDone)
 	want := in.String()
-	resp, err := peekStream(200, http.Header{}, &in, nil)
+	resp, err := peekStream(200, http.Header{}, &in, nil, "")
 	if err != nil || resp.stream == nil {
 		t.Fatalf("resp=%v err=%v", resp, err)
 	}
@@ -427,7 +427,7 @@ func FuzzPeekStream(f *testing.F) {
 		f.Add([]byte(seed))
 	}
 	f.Fuzz(func(t *testing.T, in []byte) {
-		resp, err := peekStream(200, http.Header{}, bytes.NewReader(in), nil)
+		resp, err := peekStream(200, http.Header{}, bytes.NewReader(in), nil, "")
 		if err != nil || resp.stream == nil {
 			return
 		}
@@ -479,7 +479,7 @@ func TestStream_EOFWithoutContentIsEmptyNotTransportError(t *testing.T) {
 // A single line without a newline cannot grow memory without bound.
 func TestPeekStream_HugeLineIsBounded(t *testing.T) {
 	in := "data: " + strings.Repeat("x", 3*maxStreamPrefix)
-	resp, err := peekStream(200, http.Header{}, strings.NewReader(in), nil)
+	resp, err := peekStream(200, http.Header{}, strings.NewReader(in), nil, "")
 	if err != nil || resp.stream == nil {
 		t.Fatalf("resp=%v err=%v", resp, err)
 	}
@@ -599,5 +599,26 @@ func TestStreamEnd(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestStrictUpstreamStreamChecksIdentityAndUsage(t *testing.T) {
+	const prefix = "data: {\"model\":\"approved\",\"choices\":[{\"delta\":{\"content\":\"first\"}}]}\n\n"
+	const usage = "data: {\"model\":\"approved\",\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":2}}\n\n"
+	const wrongModel = "data: {\"model\":\"different\",\"choices\":[{\"delta\":{\"content\":\"unexpected\"}}]}\n\n"
+	resp, err := peekStream(http.StatusOK, http.Header{}, strings.NewReader(prefix+usage+wrongModel), nil, "approved")
+	if err != nil || resp == nil || resp.stream == nil {
+		t.Fatalf("approved first event did not produce a stream: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	if err := writeUpstreamStream(rec, resp); err == nil {
+		t.Fatal("model change should interrupt the stream")
+	}
+	if strings.Contains(rec.Body.String(), "unexpected") {
+		t.Fatal("event from a different model reached the client")
+	}
+	if resp.stream.usage.PromptTokens != 9 || resp.stream.usage.CompletionTokens != 2 {
+		t.Fatalf("missing usage: %+v", resp.stream.usage)
 	}
 }

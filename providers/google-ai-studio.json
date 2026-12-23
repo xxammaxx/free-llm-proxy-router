@@ -15,32 +15,27 @@
   "needs": [],
   "anonymous_key": false,
   "rate_limit": "Varies by model (per-model limits are now shown only inside AI Studio)",
-  "daily_limit": "Varies by model (shown in AI Studio). Free: Gemini 4 Hydrogen, Gemini 3.x Flash / Flash-Lite and Gemma 4; Gemini 3.x Pro and the other Gemini 4 models are paid",
+  "daily_limit": "Depends on the project and model",
   "credits": null,
-  "models_count": 8,
+  "models_count": null,
   "sample_models": [
-   "gemini-3.8-flash",
-   "gemma-4-26b-a4b-it",
-   "gemma-4-31b-it",
-   "gemini-3-flash-preview",
-   "gemini-3.1-flash-lite",
-   "gemini-3.5-flash-lite"
+   "gemini-4-hydrogen",
+   "gemini-helium"
   ]
  },
  "endpoint_probe": {
-  "checked_at": "2026-12-17",
+  "checked_at": "2026-12-20",
   "url": "https://generativelanguage.googleapis.com/v1beta/models",
   "http_status": 403,
-  "latency_s": 0.16,
   "result": "reachable_auth_required"
  },
  "validation": {
   "status": "deep_validated_docs_and_probe",
-  "checked_at": "2026-12-17",
-  "official_docs": "https://ai.google.dev/gemini-api/terms",
-  "notes": "Free tier with per-project limits, no card. Handover records that free-tier content is used to improve Google products -> blocks default no-training policy.",
+  "checked_at": "2026-12-20",
+  "official_docs": "https://aistudio.google.com/docs/terms",
+  "notes": "The API pricing page lists free text input and output for Gemini Hydrogen and Helium. The terms require Paid Services when making API clients available to users in the EEA, UK or Switzerland. Paid-service data protections separately extend to unpaid use in those regions.",
   "free_verified": true,
-  "trains_on_inputs": "yes",
+  "trains_on_inputs": "unknown",
   "tos_commercial_use": "unknown",
   "tos_automated_use": "allowed"
  },
@@ -48,7 +43,9 @@
   "admitted": false,
   "ready": false,
   "blocking_reasons": [
-   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)"
+   "TOS_RESTRICTED for serving API clients to users in the EEA",
+   "REFERENCE_BLOCKED",
+   "Project entitlement not verified"
   ]
  }
 }

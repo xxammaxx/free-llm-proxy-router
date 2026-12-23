@@ -69,6 +69,8 @@ type Catalog struct {
 	// Blocklist contains "provider_id/model_id" pairs that are permanently excluded.
 	// Models on this list are removed after every scan (non-existent, chat-incompatible, etc).
 	Blocklist []string `json:"blocklist,omitempty"`
+	// ScannedProviders records successful scans, including an empty result.
+	ScannedProviders map[string]bool `json:"-"`
 }
 
 // FilterBlocklisted removes any entry whose "provider_id/model_id" appears in Blocklist.
@@ -145,8 +147,8 @@ func (c *Catalog) FreeEntries() []CatalogEntry {
 	return out
 }
 
-// KeepUnscanned copies entries from prev for every provider that has no
-// entries in c (scan failed, key missing, provider down). It returns the IDs
+// KeepUnscanned copies entries from prev for providers without a successful
+// scan (key missing, scanner failed, provider down). It returns the IDs
 // of the providers that were carried forward. Used by scheduled scans that may
 // not have keys for every provider, so a partial scan never wipes models.
 func (c *Catalog) KeepUnscanned(prev *Catalog) []string {
@@ -154,6 +156,9 @@ func (c *Catalog) KeepUnscanned(prev *Catalog) []string {
 		return nil
 	}
 	scanned := make(map[string]bool)
+	for id, success := range c.ScannedProviders {
+		scanned[id] = success
+	}
 	for _, e := range c.Entries {
 		scanned[e.ProviderID] = true
 	}

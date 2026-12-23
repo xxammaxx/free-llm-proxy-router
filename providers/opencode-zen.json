@@ -18,31 +18,33 @@
   "daily_limit": null,
   "credits": null,
   "models_count": null,
-  "sample_models": []
+  "sample_models": [
+   "deepseek-v4.1-flash-free",
+   "nemotron-3.5-super-vl-free"
+  ]
  },
  "endpoint_probe": {
-  "checked_at": "2026-12-17",
+  "checked_at": "2026-12-20",
   "url": "https://opencode.ai/zen/v1/models",
   "http_status": 200,
-  "latency_s": 0.36,
   "result": "reachable_public_models"
  },
  "validation": {
-  "status": "deep_validated_docs_and_probe",
-  "checked_at": "2026-12-17",
-  "official_docs": "https://opencode.ai/docs/models/",
-  "notes": "OpenCode Zen /models returns 132 models (HTTP 200). Docs define free models as opencode/opencode-go models with no input price; account or OPENCODE_API_KEY required. Output pricing and data policy not verified -> zero-cost not verified.",
+  "status": "external_free_inference_restricted",
+  "checked_at": "2026-12-21",
+  "official_docs": "https://opencode.ai/docs/console/harnesses",
+  "notes": "Free chat models are restricted to use within OpenCode. The documented HTTP 403 applies to external harnesses even with a Console API key. The public catalog is discovery evidence only.",
   "free_verified": null,
   "trains_on_inputs": "unknown",
   "tos_commercial_use": "unknown",
-  "tos_automated_use": "allowed"
+  "tos_automated_use": "restricted"
  },
  "router": {
   "admitted": false,
   "ready": false,
   "blocking_reasons": [
-   "model_approval: UNTESTED",
-   "zero_cost: not verified"
+   "TOS_RESTRICTED",
+   "REFERENCE_BLOCKED"
   ]
  }
 }

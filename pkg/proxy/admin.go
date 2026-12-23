@@ -403,10 +403,10 @@ func validateApprovalRecord(rec approval.Record) error {
 	}
 	if rec.Status == approval.StatusPassed {
 		if rec.BaseURL == "" || rec.ModelFingerprint == "" || rec.InferenceConfig == "" {
-			return fmt.Errorf("PASSED requires a complete binding (base_url, model_fingerprint, inference_config)")
+			return fmt.Errorf("QUALIFIED requires a complete binding (base_url, model_fingerprint, inference_config)")
 		}
 		if rec.BenchmarkRunID == "" || rec.Evidence == "" || rec.ReferenceModel == "" {
-			return fmt.Errorf("PASSED requires benchmark_run_id, evidence and reference_model")
+			return fmt.Errorf("QUALIFIED requires benchmark_run_id, evidence and reference_model")
 		}
 	}
 	return nil

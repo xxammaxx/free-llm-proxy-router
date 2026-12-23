@@ -35,10 +35,10 @@
   "result": "reachable_public_models"
  },
  "validation": {
-  "status": "deep_validated_docs_and_probe",
-  "checked_at": "2026-12-17",
+  "status": "documentation_verified",
+  "checked_at": "2026-12-21",
   "official_docs": "https://vercel.com/docs/ai-gateway",
-  "notes": "/models returns 451 models (HTTP 200), free and paid mixed. Gateway billing not verified as strictly zero-cost per model -> blocked.",
+  "notes": "The current 5 USD monthly credit tier is limited to eligible models. Getting Started requires a valid payment method for free credit access, despite the old general-availability announcement.",
   "free_verified": false,
   "trains_on_inputs": "unknown",
   "tos_commercial_use": "unknown",
@@ -48,8 +48,7 @@
   "admitted": false,
   "ready": false,
   "blocking_reasons": [
-   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
-   "zero_cost: not verified"
+   "COST_RISK"
   ]
  }
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -173,57 +174,58 @@ func truncate(s string, n int) string {
 	return s
 }
 
-// runGoTests writes files into an isolated temporary module and runs
-// `go test`. The environment is stripped of everything except PATH and
-// temporary Go caches, so benchmark fixtures cannot reach project files or
-// credentials.
+// runGoTests executes model-generated code with only the Go toolchain and
+// temporary fixtures mounted. A missing sandbox is a grading failure.
 func runGoTests(files map[string]string, timeout time.Duration) (bool, string) {
-	goBin, err := exec.LookPath("go")
+	bwrap, err := exec.LookPath("bwrap")
 	if err != nil {
-		return false, "go toolchain not found in PATH"
+		return false, "bubblewrap is required for executable benchmark tasks"
+	}
+	goEnv := exec.Command("go", "env", "GOROOT")
+	goEnv.Env = append(os.Environ(), "GOTOOLCHAIN=local")
+	root, err := goEnv.Output()
+	if err != nil {
+		return false, "cannot locate the Go toolchain"
+	}
+	goRoot, err := filepath.EvalSymlinks(strings.TrimSpace(string(root)))
+	if err != nil || !filepath.IsAbs(goRoot) || goRoot == "/" {
+		return false, "cannot locate the Go toolchain"
 	}
 	dir, err := os.MkdirTemp("", "flr-quality-bench-*")
 	if err != nil {
-		return false, "cannot create sandbox: " + err.Error()
+		return false, "cannot create temporary benchmark workspace"
 	}
 	defer os.RemoveAll(dir)
-	mod := "module benchfixture\n\ngo 1.20\n"
-	all := map[string]string{"go.mod": mod}
-	for k, v := range files {
-		all[k] = v
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module benchfixture\n\ngo 1.20\n"), 0o600); err != nil {
+		return false, "cannot write fixture module"
 	}
-	for name, content := range all {
+	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
-			return false, "cannot write fixture: " + err.Error()
+			return false, "cannot write fixture"
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, goBin, "test", "-vet=off", "./...", "-count=1")
-	cmd.Dir = dir
-	home := filepath.Join(dir, "home")
-	// A shared cache only holds compiled standard-library/test artifacts; it
-	// contains no fixture secrets and makes repeated grading fast.
-	gocache := filepath.Join(os.TempDir(), "flr-quality-gocache")
-	gopath := filepath.Join(dir, "gopath")
-	_ = os.MkdirAll(home, 0o700)
-	_ = os.MkdirAll(gocache, 0o700)
-	_ = os.MkdirAll(gopath, 0o700)
+	cmd := exec.CommandContext(ctx, bwrap,
+		"--unshare-all", "--unshare-user", "--die-with-parent", "--new-session", "--disable-userns",
+		"--ro-bind", goRoot, "/toolchain",
+		"--bind", dir, "/workspace", "--chdir", "/workspace",
+		"--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
+		"--", "/toolchain/bin/go", "test", "-vet=off", "-p=4", "./...", "-count=1")
 	cmd.Env = []string{
-		"PATH=" + os.Getenv("PATH"),
-		"HOME=" + home,
-		"GOCACHE=" + gocache,
-		"GOPATH=" + gopath,
-		"GO111MODULE=on",
-		"GOTOOLCHAIN=local",
-		"CGO_ENABLED=0",
+		"PATH=/toolchain/bin", "GOROOT=/toolchain", "HOME=/tmp", "GOCACHE=/tmp/cache",
+		"GOPATH=/tmp/gopath", "GOPROXY=off", "GOSUMDB=off", "GOTOOLCHAIN=local", "CGO_ENABLED=0",
 	}
-	out, err := cmd.CombinedOutput()
-	detail := truncate(string(out), 300)
-	if ctx.Err() == context.DeadlineExceeded {
-		return false, "go test timed out"
+	// The generated code can write test output. Keep it out of reports.
+	cmd.Stdout = io.Discard
+	cmd.Stderr = io.Discard
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return false, "go test timed out"
+		}
+		return false, "sandboxed go test did not pass"
 	}
-	return err == nil, detail
+	return true, "tests passed"
 }
 
 func testGrader(solutionTest string) func(ModelResponse) Grade {
@@ -238,7 +240,7 @@ func testGrader(solutionTest string) func(ModelResponse) Grade {
 		ok, out := runGoTests(map[string]string{
 			"solution.go":      code,
 			"solution_test.go": solutionTest,
-		}, 25*time.Second)
+		}, 90*time.Second)
 		if ok {
 			return Grade{Score: 1, Pass: true, Detail: "tests passed"}
 		}

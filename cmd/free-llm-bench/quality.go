@@ -134,6 +134,13 @@ func (o *qualityOptions) run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--model is required")
 	}
 
+	if (o.approve || o.recordReference) && (o.tasks != "" || o.runs < 3) {
+		return fmt.Errorf("qualification and reference recording require the full suite and at least three runs per task")
+	}
+	if o.approve && o.recordReference {
+		return fmt.Errorf("run reference recording and qualification separately")
+	}
+
 	// Resolve approval binding before the run when approval bookkeeping is requested.
 	var binding approval.Binding
 	var store *approval.Store
@@ -162,6 +169,15 @@ func (o *qualityOptions) run(cmd *cobra.Command, args []string) error {
 		if e == nil {
 			return fmt.Errorf("model %q is not in the free catalog for provider %q; run free-llm-scan update first", o.model, o.provider)
 		}
+		if strings.TrimRight(o.endpoint, "/") != strings.TrimRight(providerCfg.BaseURL, "/") || len(o.headers) != 0 {
+			return fmt.Errorf("qualification requires the configured provider endpoint and disallows custom headers")
+		}
+		if verdict := approval.EvaluateProvider(&providerCfg, true, cfg.Proxy.CommercialUse, cfg.Proxy.RequireNoTraining); !verdict.Allowed {
+			return fmt.Errorf("qualification blocked: %s (%s)", verdict.Status, verdict.Reason)
+		}
+		if verdict := approval.EvaluateFreeModel(*e, time.Now()); !verdict.Allowed {
+			return fmt.Errorf("qualification blocked: %s (%s)", verdict.Status, verdict.Reason)
+		}
 		entry = *e
 		binding = approval.BindingFor(providerCfg, entry)
 		storePath := o.approvalStore
@@ -175,9 +191,20 @@ func (o *qualityOptions) run(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return fmt.Errorf("opening approval store: %w", err)
 		}
-		overrides := map[string]any(nil)
+		if !baseline.LiveRunRecorded || baseline.Reference.ModelID != quality.DefaultReference().ModelID ||
+			baseline.TasksHash != quality.TasksHash(tasks) || baseline.RunsPerTask < 3 {
+			if _, err := store.Put(approval.Record{
+				Binding: binding, Status: approval.StatusReferenceBlocked,
+				Reason:         "matching GPT-5.6 Luna reference results are unavailable",
+				ReferenceModel: quality.DefaultReference().ModelID,
+			}, "free-llm-bench"); err != nil {
+				return err
+			}
+			return fmt.Errorf("qualification blocked: matching GPT-5.6 Luna reference results are unavailable")
+		}
+		overrides := map[string]any{"temperature": o.temperature}
 		if o.reasoningEffort != "" {
-			overrides = map[string]any{"reasoning_effort": o.reasoningEffort}
+			overrides["reasoning_effort"] = o.reasoningEffort
 		}
 		if _, err := store.Put(approval.Record{
 			Binding: binding, Status: approval.StatusBenchmarkRunning,
@@ -200,10 +227,20 @@ func (o *qualityOptions) run(cmd *cobra.Command, args []string) error {
 		}
 		headers[strings.TrimSpace(parts[0])] = strings.TrimSpace(parts[1])
 	}
+	if o.approve {
+		apiKey = ""
+		if header, value := providerCfg.ResolvedAuth(); value != "" && value != "Bearer " {
+			headers[header] = value
+		}
+		for header, value := range providerCfg.ExtraHeaders {
+			headers[header] = value
+		}
+	}
 	runner := &quality.Runner{
 		Endpoint: o.endpoint, APIKey: apiKey, Model: o.model, Provider: o.provider,
 		ReasoningEffort: o.reasoningEffort, Temperature: o.temperature,
 		RequestTimeout: o.timeout, Retries: o.retries, Headers: headers,
+		RequireModelID: o.approve || o.recordReference,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 	defer cancel()
@@ -233,6 +270,9 @@ func (o *qualityOptions) run(cmd *cobra.Command, args []string) error {
 	_ = quality.WriteReportMarkdown(mdPath, rep, &verdict)
 
 	if o.recordReference {
+		if rep.Errors > 0 {
+			return fmt.Errorf("reference recording blocked: %d unsuccessful benchmark requests", rep.Errors)
+		}
 		ref := quality.DefaultReference()
 		newBase := quality.BaselineFromReport(rep, ref, rep.TasksHash)
 		out := o.baseline
@@ -254,8 +294,9 @@ func (o *qualityOptions) run(cmd *cobra.Command, args []string) error {
 		for cat, cr := range rep.Categories {
 			rec.Scores[cat] = cr.Score
 		}
+		rec.Overrides = map[string]any{"temperature": o.temperature}
 		if o.reasoningEffort != "" {
-			rec.Overrides = map[string]any{"reasoning_effort": o.reasoningEffort}
+			rec.Overrides["reasoning_effort"] = o.reasoningEffort
 		}
 		switch verdict.Status {
 		case "PASSED":
@@ -265,7 +306,7 @@ func (o *qualityOptions) run(cmd *cobra.Command, args []string) error {
 			rec.Status = approval.StatusFailed
 			rec.Reason = truncateText("quality benchmark failed: "+strings.Join(verdict.Reasons, "; "), 500)
 		default:
-			rec.Status = approval.StatusUntested
+			rec.Status = approval.StatusReferenceBlocked
 			rec.Reason = truncateText("benchmark completed but approval is blocked: "+strings.Join(verdict.Reasons, "; "), 500)
 		}
 		if _, err := store.Put(rec, "free-llm-bench"); err != nil {

@@ -32,10 +32,10 @@
   "result": "reachable_public_models"
  },
  "validation": {
-  "status": "deep_validated_docs_and_probe",
-  "checked_at": "2026-12-17",
+  "status": "documentation_verified",
+  "checked_at": "2026-12-21",
   "official_docs": "https://freeinference.org/",
-  "notes": "Harvard SEAS MadSys Lab. Free for research/education, API key via email signup, no card. All prompts/responses logged for research; anonymized data may be open-sourced. /models returns 5 models with non-zero pricing fields -> billing must be confirmed before zero-cost use. Not suitable for private/confidential code.",
+  "notes": "The research service documents glm-5.3 and no card. It requires direct consent and may log and release data derived from prompts and outputs. Suitable only for explicitly authorized synthetic trials.",
   "free_verified": false,
   "trains_on_inputs": "yes",
   "tos_commercial_use": "restricted",
@@ -45,8 +45,8 @@
   "admitted": false,
   "ready": false,
   "blocking_reasons": [
-   "model_approval: UNTESTED (no benchmark vs GPT-5.6 Luna reference baseline)",
-   "zero_cost: not verified"
+   "TOS_RESTRICTED for confidential or normal router traffic",
+   "Registration consent pending"
   ]
  }
 }

@@ -62,10 +62,10 @@ free-llm-bench quality --list-tasks
 free-llm-bench quality --print-baseline
 
 # candidate benchmark (3 independent runs per task)
-BENCH_API_KEY="$PROVIDER_KEY" free-llm-bench quality \
+free-llm-bench quality --config /path/to/router-config.yaml \
   --endpoint https://api.example.com/v1 --model <model-id> \
   --provider <provider-id> --runs 3 --reasoning-effort medium \
-  --approve            # records BENCHMARK_RUNNING, then PASSED/FAILED/UNTESTED
+  --approve            # records BENCHMARK_RUNNING, then QUALIFIED/REJECTED/REFERENCE_BLOCKED
 
 # reference baseline (paid, explicit user decision only)
 BENCH_API_KEY="$OPENAI_API_KEY" free-llm-bench quality \
@@ -75,8 +75,10 @@ BENCH_API_KEY="$OPENAI_API_KEY" free-llm-bench quality \
   --baseline configs/quality-baseline.json
 ```
 
-The API key is read only from the environment named by `--api-key-env`
-(default `BENCH_API_KEY`) and is never logged or written to reports.
+With `--approve`, the runner uses the authentication and endpoint of the
+configured provider. For standalone observations, the optional API key comes
+from the environment named by `--api-key-env` (default `BENCH_API_KEY`).
+Benchmark results omit credentials and upstream error bodies.
 
 ## Gate rule
 
@@ -88,6 +90,12 @@ The API key is read only from the environment named by `--api-key-env`
 4. **Every** category score must be >= the recorded reference score; `consistency` is one of those categories.
 5. Overall score must also be >= reference overall.
 
-A high average never compensates for a weak category. `PASSED` is written to
-the approval store only when all checks pass; `FAILED` for a failed comparison;
-`UNTESTED` when the verdict is `BLOCKED` (for example missing reference baseline).
+Every category must meet its threshold before the model is marked
+`QUALIFIED`. Failed comparisons are recorded as `REJECTED`. A missing
+comparable baseline is recorded as `REFERENCE_BLOCKED`.
+
+Executable Go tasks require Linux, a local Go toolchain and Bubblewrap with
+user namespaces. The grading process mounts the toolchain read-only and gives
+each task a separate writable workspace. It has no network and inherits no
+provider credentials. Qualification requires the complete suite, at least
+three runs per task and reference results for the same suite fingerprint.

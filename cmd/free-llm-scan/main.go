@@ -105,13 +105,14 @@ func updateCmd() *cobra.Command {
 			if existing != nil {
 				cat.Blocklist = existing.Blocklist
 			}
-			cat.FilterBlocklisted()
 
 			if keepUnscanned {
 				if kept := cat.KeepUnscanned(existing); len(kept) > 0 {
 					log.Printf("scan: no results from %v — kept their previous entries", kept)
 				}
 			}
+
+			cat.FilterBlocklisted()
 
 			// Correlate cross-provider families
 			correlated := scan.Correlate(cat.Entries)

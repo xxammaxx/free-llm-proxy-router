@@ -1,0 +1,30 @@
+{
+  "observed_at": "2026-12-23T07:53:36+00:00",
+  "scope": "CachyOS production units after scripts/deploy-cachyos-update.sh",
+  "binary_sha256": "bec4349bb33978cb36e1afdce8cc5c3bae36a3bb085bca6ed0b72377f9996569",
+  "backup_directory": "/var/backups/free-llm-router.sGg60a",
+  "services_active": [
+    "free-llm-router.service",
+    "free-llm-router-frontend.service"
+  ],
+  "frontend_exec_start": "/usr/local/lib/free-llm-router-task/free-llm-proxy tailnet --listen 100.122.2.71:8080 --backend 127.0.0.1:8081",
+  "local_checks": {
+    "tailnet_health": 200,
+    "tailnet_anonymous_models": 401,
+    "tailnet_anonymous_responses_post": 401,
+    "tailnet_admin_status": 404,
+    "loopback_health": 200,
+    "loopback_anonymous_models": 401,
+    "loopback_anonymous_responses_post": 401,
+    "loopback_admin_status": 404
+  },
+  "deploy_script_checks": {
+    "health": 200,
+    "anonymous_models": 401,
+    "admin_status": 404,
+    "authenticated_models": 200
+  },
+  "provider_credentials_modified": false,
+  "additional_peer_authenticated_checks": "pending",
+  "qualified_coding_task": "pending"
+}

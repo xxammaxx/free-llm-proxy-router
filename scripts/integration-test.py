@@ -13,8 +13,10 @@
 # The mock provider/model is ONLY for transport integration. It is not a real
 # approved model and never touches the production deployment.
 #
-# Usage: python3 scripts/integration-test.py [--out docs/integration/2026-12-17-results.json]
+# Usage: python3 scripts/integration-test.py [--out /path/to/report.json]
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 import hashlib
 import http.server
 import json
@@ -33,6 +35,7 @@ import requests
 ROOT = Path(__file__).resolve().parent.parent
 PROXY_BIN = ROOT / "bin" / "free-llm-proxy"
 TOKEN = "integration-test-proxy-token"
+ADMIN_TOKEN = "integration-test-admin-token"
 UPSTREAM_REPLY = "MOCK-ROUTER-OK"
 
 
@@ -60,6 +63,9 @@ def fp_inference(provider):
         "service_tier": nf.get("service_tier", ""),
         "native_fallback_enabled": bool(nf.get("enabled", False)),
         "free_router_model": nf.get("free_router_model", ""),
+        "billing_mode": provider.get("billing_mode", ""),
+        "privacy": provider.get("trains_on_inputs", ""),
+        "data_retention": provider.get("data_retention", ""),
     }
     s = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return "sha256:" + hashlib.sha256(s.encode()).hexdigest()
@@ -136,16 +142,17 @@ def run_cmd(cmd, env=None, cwd=None, timeout=120):
         p = subprocess.run(cmd, env=env, cwd=cwd, timeout=timeout, capture_output=True, text=True)
         return {"exit_code": p.returncode, "stdout": p.stdout[-4000:], "stderr": p.stderr[-4000:], "duration_s": round(time.time() - t0, 2)}
     except subprocess.TimeoutExpired as e:
-        return {"exit_code": None, "stdout": (e.stdout or ""), "stderr": "timeout after %ss" % timeout, "duration_s": round(time.time() - t0, 2)}
+        output = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        return {"exit_code": None, "stdout": output[-4000:], "stderr": "timeout after %ss" % timeout, "duration_s": round(time.time() - t0, 2)}
     except Exception as e:
         return {"exit_code": None, "stdout": "", "stderr": repr(e), "duration_s": round(time.time() - t0, 2)}
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default=str(ROOT / "docs" / "integration" / "2026-12-17-results.json"))
+    ap.add_argument("--out", default=str(Path(tempfile.gettempdir()) / f"free-llm-router-integration-{date.today().isoformat()}.json"))
     args = ap.parse_args()
-    results = {"date": "2026-12-17", "proxy_binary": str(PROXY_BIN), "tests": {}, "harnesses": {}, "notes": []}
+    results = {"date": date.today().isoformat(), "proxy_binary": str(PROXY_BIN), "tests": {}, "harnesses": {}, "notes": []}
 
     if not PROXY_BIN.exists():
         print("missing binary; run make build first", file=sys.stderr)
@@ -178,7 +185,7 @@ def main():
     }
     cfg = {
         "proxy": {
-            "host": "127.0.0.1", "port": proxy_port, "auth_token": TOKEN, "cache_ttl": 0,
+            "host": "127.0.0.1", "port": proxy_port, "auth_token": TOKEN, "admin_token": ADMIN_TOKEN, "cache_ttl": 0,
             "log_level": "warn", "strategy": "adaptive",
             "zero_cost": True, "require_model_approval": True,
             "commercial_use": True, "require_no_training": True,
@@ -198,7 +205,10 @@ def main():
     ]}))
 
     logf = open(tmp / "proxy.log", "w")
-    proc = subprocess.Popen([str(PROXY_BIN), "-c", str(tmp / "config.yaml")], stdout=logf, stderr=subprocess.STDOUT)
+    proxy_env = dict(os.environ, XDG_CONFIG_HOME=str(tmp / "proxy-state"),
+                     PROXY_AUTH_TOKEN=TOKEN, PROXY_ADMIN_TOKEN=ADMIN_TOKEN)
+    proc = subprocess.Popen([str(PROXY_BIN), "-c", str(tmp / "config.yaml")], env=proxy_env,
+                            stdout=logf, stderr=subprocess.STDOUT)
     try:
         if not wait_health(base, TOKEN):
             results["tests"]["proxy_start"] = False
@@ -206,6 +216,9 @@ def main():
             raise RuntimeError("proxy did not become healthy")
         results["tests"]["proxy_start_health_auth"] = True
         H = {"Authorization": "Bearer " + TOKEN}
+        admin = {"Authorization": "Bearer " + ADMIN_TOKEN}
+        denied = requests.get(base + "/api/v1/status", headers=H, timeout=10)
+        results["tests"]["inference_token_cannot_manage_approvals"] = {"pass": denied.status_code == 401}
 
         # 1. Gate blocks unapproved model (strategy and direct).
         r = requests.post(base + "/v1/chat/completions", headers=H,
@@ -227,11 +240,11 @@ def main():
             "provider_id": "mock", "model_id": "mock-model",
             "base_url": provider["base_url"], "model_fingerprint": fp_catalog(entry),
             "inference_config": fp_inference(provider), "model_version": "",
-            "status": "PASSED", "reason": "integration test approved mock binding",
+            "status": "QUALIFIED", "reason": "integration test approved mock binding",
             "evidence": "bench:integration-test", "benchmark_run_id": "integration-run-1",
             "reference_model": "GPT-5.6 Luna (baseline pending; integration transport test only)",
         }
-        r = requests.post(base + "/api/v1/approvals", headers=H, json=rec, timeout=10)
+        r = requests.post(base + "/api/v1/approvals", headers=admin, json=rec, timeout=10)
         results["tests"]["approval_api_accepts_complete_binding"] = {"pass": r.status_code == 201, "status": r.status_code, "body": r.text[:300]}
 
         # 3. Direct HTTP client through router with provenance headers.
@@ -243,7 +256,7 @@ def main():
                                 "reasoning_effort": "low"}, timeout=15)
         results["tests"]["approved_chat_non_stream"] = {
             "pass": r.status_code == 200 and UPSTREAM_REPLY in r.text and r.headers.get("X-Used-Model") == "mock-model"
-                    and r.headers.get("X-Approval-Status") == "PASSED" and bool(r.headers.get("X-Request-Id")),
+                    and r.headers.get("X-Approval-Status") == "QUALIFIED" and bool(r.headers.get("X-Request-Id")),
             "status": r.status_code, "used_model": r.headers.get("X-Used-Model"),
             "used_provider": r.headers.get("X-Used-Provider"), "approval_status": r.headers.get("X-Approval-Status"),
             "request_id": r.headers.get("X-Request-Id"),
@@ -258,31 +271,47 @@ def main():
                 "approval_status": r.headers.get("X-Approval-Status"),
             }
 
+        def concurrent_call(index):
+            headers = dict(H, **{"X-Agent-Id": f"integration-parallel-{index}"})
+            reply = requests.post(
+                base + "/v1/chat/completions", headers=headers, timeout=15,
+                json={"model": "mock-model", "messages": [{"role": "user", "content": "synthetic parallel request"}]},
+            )
+            return reply.status_code, reply.headers.get("X-Request-Id"), reply.headers.get("X-Approval-Status")
+
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            replies = list(executor.map(concurrent_call, range(4)))
+        results["tests"]["parallel_approved_chat"] = {
+            "pass": all(status == 200 and rid and approval == "QUALIFIED" for status, rid, approval in replies)
+                    and len({rid for _, rid, _ in replies}) == 4,
+            "requests": len(replies),
+        }
+
         # 4. Admin API / UI.
         ui = requests.get(base + "/ui", headers=H, timeout=10)
         results["tests"]["web_ui"] = {"pass": ui.status_code == 200 and "Free LLM Router" in ui.text, "status": ui.status_code}
-        api_prov = requests.get(base + "/api/v1/providers", headers=H, timeout=10)
+        api_prov = requests.get(base + "/api/v1/providers", headers=admin, timeout=10)
         results["tests"]["admin_api_providers_no_secret"] = {
-            "pass": api_prov.status_code == 200 and TOKEN not in api_prov.text and "mock" in api_prov.text,
+            "pass": api_prov.status_code == 200 and TOKEN not in api_prov.text and ADMIN_TOKEN not in api_prov.text and "mock" in api_prov.text,
             "status": api_prov.status_code,
         }
-        stt = requests.get(base + "/api/v1/status", headers=H, timeout=10).json()
+        stt = requests.get(base + "/api/v1/status", headers=admin, timeout=10).json()
         results["tests"]["admin_api_status"] = {
             "pass": stt.get("models", {}).get("approved") == 1 and stt.get("models", {}).get("free_catalog") == 1,
             "approved": stt.get("models", {}).get("approved"), "free_catalog": stt.get("models", {}).get("free_catalog"),
         }
-        prov = requests.get(base + "/api/v1/provenance?limit=20", headers=H, timeout=10).json()
+        prov = requests.get(base + "/api/v1/provenance?limit=20", headers=admin, timeout=10).json()
         recs = prov.get("records", [])
-        found_trace = any(x.get("agent_id") == "integration-http" and x.get("approval_status") == "PASSED" and x.get("outcome") == "success" for x in recs)
+        found_trace = any(x.get("agent_id") == "integration-http" and x.get("approval_status") == "QUALIFIED" and x.get("outcome") == "success" for x in recs)
         results["tests"]["provenance_http_records"] = {"pass": found_trace, "records": len(recs)}
-        act = requests.post(base + "/api/v1/provenance/actions", headers=H, json={
+        act = requests.post(base + "/api/v1/provenance/actions", headers=admin, json={
             "type": "code_change", "agent_id": "integration-http", "provider": "mock", "model_id": "mock-model",
             "repository": "integration-test/repo", "worktree": "integration-test", "files": ["README.md"], "commit": "0000000",
-            "tool_calls": ["edit"], "test_results": ["go test ./...: pass"], "reviewer_results": ["independent reviewer: pass"],
+            "tool_calls": ["edit"], "test_results": ["go test ./...: pass"], "reviewer_results": ["synthetic reviewer result"],
         }, timeout=10)
         results["tests"]["provenance_action_code_change"] = {"pass": act.status_code == 201, "status": act.status_code, "body": act.text[:200]}
 
-        # 5. Real harness: Codex CLI (custom model_provider, wire_api chat).
+        # 5. Real harness: Codex CLI with the stateless Responses adapter.
         codex_bin = shutil.which("codex")
         if codex_bin:
             codex_home = tmp / "codex-home"
@@ -294,11 +323,12 @@ def main():
                 'model_provider = "mockrouter"\n'
                 'model_reasoning_effort = "low"\n'
                 'approval_policy = "never"\n'
+                'web_search = "disabled"\n'
                 '[model_providers.mockrouter]\n'
                 'name = "Mock Router"\n'
                 f'base_url = "{base}/v1"\n'
                 'env_key = "MOCK_ROUTER_TOKEN"\n'
-                'wire_api = "chat"\n'
+                'wire_api = "responses"\n'
                 '[model_providers.mockrouter.http_headers]\n'
                 'X-Agent-Id = "codex-cli"\n'
                 'X-Repository = "integration-test/codex"\n'
@@ -312,7 +342,7 @@ def main():
             results["harnesses"]["codex-cli"] = {
                 "installed": True, "exit_code": res["exit_code"], "duration_s": res["duration_s"],
                 "pass": res["exit_code"] == 0 and UPSTREAM_REPLY in combined,
-                "detail": ("codex-cli 0.178.0 rejects wire_api=chat ('no longer supported'); it requires the Responses API, which this router does not implement" if "wire_api" in combined and "no longer supported" in combined else combined[-300:]),
+                "detail": combined[-300:],
                 "output_tail": combined[-600:],
             }
         else:
@@ -324,19 +354,21 @@ def main():
             xdg_cfg = tmp / "oc-config"; xdg_data = tmp / "oc-data"; xdg_cache = tmp / "oc-cache"
             (xdg_cfg / "opencode").mkdir(parents=True); xdg_data.mkdir(); xdg_cache.mkdir()
             work = tmp / "oc-work"; work.mkdir()
-            # OpenCode v2.3.x schema: top-level "providers" map with runtime package,
-            # settings.baseURL, headers and models (see https://opencode.ai/docs/providers/).
             oc_cfg = {
                 "$schema": "https://opencode.ai/config.json",
                 "model": "mockrouter/mock-model",
-                "providers": {
+                "enabled_providers": ["mockrouter"],
+                "provider": {
                     "mockrouter": {
                         "name": "Mock Router",
-                        "env": ["MOCK_ROUTER_TOKEN"],
-                        "package": "@opencode/ai/providers/openai-compatible",
-                        "settings": {"baseURL": f"{base}/v1"},
-                        "headers": {"X-Agent-Id": "opencode-cli", "X-Repository": "integration-test/opencode"},
-                        "models": {"mock-model": {"name": "Mock Model"}},
+                        "npm": "@ai-sdk/openai-compatible",
+                        "options": {
+                            "baseURL": f"{base}/v1", "apiKey": "{env:MOCK_ROUTER_TOKEN}",
+                            "headers": {"X-Agent-Id": "opencode-cli", "X-Repository": "integration-test/opencode"},
+                        },
+                        "models": {"mock-model": {
+                            "name": "Mock Model", "limit": {"context": 8192, "output": 1024},
+                        }},
                     }
                 },
             }
@@ -346,7 +378,8 @@ def main():
             env.update({"XDG_CONFIG_HOME": str(xdg_cfg), "XDG_DATA_HOME": str(xdg_data),
                         "XDG_CACHE_HOME": str(xdg_cache), "XDG_STATE_HOME": str(xdg_state)})
             env["MOCK_ROUTER_TOKEN"] = TOKEN
-            env.pop("OPENCODE_CONFIG", None)
+            env["OPENCODE_CONFIG"] = str(xdg_cfg / "opencode" / "opencode.json")
+            env.pop("OPENCODE_CONFIG_CONTENT", None)
             # --standalone uses a private server so an existing background opencode
             # service with the user's profile cannot shadow the isolated config.
             res = run_cmd([oc_bin, "run", "--standalone", "--model", "mockrouter/mock-model", "Reply with the single word OK."],
@@ -395,6 +428,63 @@ def main():
         else:
             results["harnesses"]["omaipi-omp"] = {"installed": False, "pass": False, "detail": "omp not found"}
 
+        pi_bin = shutil.which("pi")
+        if pi_bin:
+            pi_home = tmp / "pi-home"
+            config_dir = pi_home / ".pi" / "agent"
+            config_dir.mkdir(parents=True)
+            (config_dir / "models.json").write_text(json.dumps({
+                "providers": {"mockrouter": {
+                    "baseUrl": f"{base}/v1", "api": "openai-completions",
+                    "apiKey": "$MOCK_ROUTER_TOKEN", "authHeader": True,
+                    "headers": {"X-Agent-Id": "pi", "X-Repository": "integration-test/pi"},
+                    "models": [{"id": "mock-model", "name": "Mock Model", "contextWindow": 8192, "maxTokens": 1024}],
+                }},
+            }))
+            workspace = tmp / "pi-work"
+            workspace.mkdir()
+            env = dict(os.environ, HOME=str(pi_home), PI_CODING_AGENT_DIR=str(config_dir),
+                       XDG_CONFIG_HOME=str(pi_home / ".config"), MOCK_ROUTER_TOKEN=TOKEN)
+            res = run_cmd([pi_bin, "--no-session", "--no-extensions", "--no-skills", "--no-tools",
+                           "--model", "mockrouter/mock-model", "--print", "Reply with the single word OK."],
+                          env=env, cwd=str(workspace), timeout=40)
+            results["harnesses"]["pi"] = {
+                "installed": True, "exit_code": res["exit_code"], "duration_s": res["duration_s"],
+                "pass": res["exit_code"] == 0 and UPSTREAM_REPLY in res["stdout"],
+                "output_tail": (res["stdout"] + "\n" + res["stderr"])[-500:],
+            }
+        else:
+            results["harnesses"]["pi"] = {"installed": False, "pass": False, "detail": "pi not found"}
+
+        prime_bin = shutil.which("prime-agent")
+        if prime_bin:
+            prime_home = tmp / "prime-home"
+            config_dir = prime_home / ".prime" / "agent"
+            config_dir.mkdir(parents=True)
+            (config_dir / "models.json").write_text(json.dumps({
+                "providers": {"mockrouter": {
+                    "baseUrl": f"{base}/v1", "api": "openai-completions",
+                    "apiKey": "$MOCK_ROUTER_TOKEN", "authHeader": True,
+                    "headers": {"X-Agent-Id": "prime-agent", "X-Repository": "integration-test/prime-agent"},
+                    "models": [{"id": "mock-model", "name": "Mock Model", "contextWindow": 8192, "maxTokens": 1024}],
+                }},
+            }))
+            workspace = tmp / "prime-work"
+            workspace.mkdir()
+            env = {"HOME": str(prime_home), "XDG_CONFIG_HOME": str(prime_home / ".config"),
+                   "XDG_DATA_HOME": str(prime_home / ".data"), "PATH": os.environ["PATH"], "MOCK_ROUTER_TOKEN": TOKEN}
+            res = run_cmd([prime_bin, "--offline", "--no-session", "--no-skills", "--no-context-files",
+                           "--provider", "mockrouter", "--model", "mock-model", "--print", "Reply with the single word OK."],
+                          env=env, cwd=str(workspace), timeout=45)
+            results["harnesses"]["prime-agent"] = {
+                "installed": True, "exit_code": res["exit_code"], "duration_s": res["duration_s"],
+                "pass": res["exit_code"] == 0 and UPSTREAM_REPLY in res["stdout"],
+                "output_head": (res["stdout"] + "\n" + res["stderr"])[:500],
+                "output_tail": (res["stdout"] + "\n" + res["stderr"])[-500:],
+            }
+        else:
+            results["harnesses"]["prime-agent"] = {"installed": False, "pass": False, "detail": "prime-agent not found"}
+
         # 7. AppBlueprint GatewayProvider contract (Node fetch, same requests it makes).
         node = shutil.which("node")
         if node:
@@ -404,7 +494,7 @@ def main():
                 '  const h = { Authorization: "Bearer " + token, "Content-Type": "application/json", "X-Agent-Id": "appblueprint-contract", "X-Repository": "integration-test/appblueprint" };\n'
                 '  const models = await fetch(base + "/v1/models", { headers: h });\n'
                 '  const mj = await models.json();\n'
-                '  const okModels = models.ok && Array.isArray(mj.data) && mj.data.some(m => m.id === "mock-model" && m.approval_status === "PASSED");\n'
+                '  const okModels = models.ok && Array.isArray(mj.data) && mj.data.some(m => m.id === "mock-model" && m.approval_status === "QUALIFIED");\n'
                 '  const chat = await fetch(base + "/v1/chat/completions", { method: "POST", headers: h, body: JSON.stringify({ model: "auto", messages: [{ role: "user", content: "say ok" }] }) });\n'
                 '  const cj = await chat.json();\n'
                 '  const okChat = chat.ok && cj.choices && cj.choices[0] && cj.choices[0].message && String(cj.choices[0].message.content).includes("MOCK-ROUTER-OK");\n'
@@ -428,18 +518,18 @@ def main():
         # 8. Harnesses that need separate configuration/installation: record honest status.
         results["harnesses"]["orca"] = {"installed": bool(shutil.which("orca")), "pass": False,
             "detail": "orca CLI installed; worker model configuration is outside the router HTTP contract and needs a dedicated Orca worker profile"}
-        results["harnesses"]["prime-agent"] = {"installed": True, "pass": False,
-            "detail": "current session harness; LLM provider is configured by the harness host, not by this router env; see docs/harness-integration.md"}
-        results["harnesses"]["universal-agent-reviewer-skill"] = {"installed": False, "pass": False,
-            "detail": "no standalone skill directory found; contract documented"}
-        results["harnesses"]["appblueprint-full"] = {"installed": Path.home().joinpath("free-llm-router-maintainer/appblueprint-clone").exists(), "pass": False,
-            "detail": "full AppBlueprint build/run against router not executed in this run; HTTP contract verified above"}
+        reviewer_skill = Path.home() / ".agents" / "skills" / "universal-agent-reviewer" / "SKILL.md"
+        results["harnesses"]["universal-agent-reviewer-skill"] = {"installed": reviewer_skill.is_file(), "pass": False,
+            "detail": "No independent model-qualified review was performed"}
+        results["harnesses"]["appblueprint-full"] = {"installed": None, "pass": False,
+            "detail": "Full AppBlueprint build and execution remain open; the HTTP contract was tested above"}
 
         # 9. Provenance summary from all harness calls.
-        prov2 = requests.get(base + "/api/v1/provenance?limit=100", headers=H, timeout=10).json()
+        prov2 = requests.get(base + "/api/v1/provenance?limit=100", headers=admin, timeout=10).json()
         agents = sorted({r.get("agent_id", "") for r in prov2.get("records", []) if r.get("agent_id")})
         results["tests"]["provenance_all_agents"] = {"pass": "integration-http" in agents, "agents": agents}
-        results["tests"]["proxy_log_no_token"] = {"pass": TOKEN not in (tmp / "proxy.log").read_text()}
+        log = (tmp / "proxy.log").read_text()
+        results["tests"]["proxy_log_no_token"] = {"pass": TOKEN not in log and ADMIN_TOKEN not in log}
     finally:
         proc.terminate()
         try:
