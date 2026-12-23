@@ -29,8 +29,9 @@ plus the AppBlueprint HTTP contract. Codex was configured with
 `wire_api = "responses"` and hosted web search disabled. The adapter handles
 stateless text, client functions, function namespaces, and streamed text and
 function events. The server rejects hosted tools, persisted responses, and
-unsupported input item types. The existing production frontend still returns
-HTTP 404 for `/v1/responses` until the host update. Prime Agent loaded the
+unsupported input item types. Before the host update, the existing production
+frontend returned HTTP 404 for `/v1/responses`; the update was applied on
+2026-12-23 (see CachyOS rollout). Prime Agent loaded the
 profile in its model list, but its isolated inference command exited before
 a request reached the router.
 
@@ -129,8 +130,9 @@ The binary has a `tailnet` mode for the existing front-end unit. It checks
 that its listen address is assigned to `tailscale0`, authenticates against
 the existing systemd router credential, and forwards health plus the three
 inference routes to the loopback backend. The management API stays on
-loopback. The existing production units and provider credentials have not
-been modified. A transient listener on the actual Tailscale address passed
+loopback. During the temporary tests, the existing production units and
+provider credentials were left unmodified. A transient listener on the
+actual Tailscale address passed
 health and authenticated model listing with a synthetic backend. It rejected
 anonymous model listing and withheld the admin API.
 
@@ -142,10 +144,17 @@ host confirmed HTTP 200 on health and authenticated listing, HTTP 401 on
 anonymous listing, and HTTP 404 on the admin API. The listener and test
 credential were removed after the check. [Remote acceptance evidence](../integration/2026-12-21-tailnet-live.json).
 
-In the local maintenance window, build the binary and run the update script
-with administrator access. The script backs up the old binary and frontend
-override and restores them if its post-update checks fail. It tests health,
-bearer denial, an authenticated model list, and management endpoint isolation.
+In the local maintenance window on 2026-12-23, the built binary from the
+21 December source state (SHA-256 `bec4349b…f9996569`) was installed with the
+update script and administrator access. The script backed up the old binary
+to `/var/backups/free-llm-router.sGg60a` and completed its post-update checks:
+health returned HTTP 200, anonymous model listing was denied with HTTP 401,
+the admin status endpoint returned HTTP 404, and the authenticated model list
+returned HTTP 200. Both units are active; the frontend now runs
+`free-llm-proxy tailnet --listen 100.122.2.71:8080 --backend 127.0.0.1:8081`.
+Additional local checks confirmed that `/v1/responses` is now routed on both
+listeners (an anonymous POST returns HTTP 401 instead of 404). No provider
+credentials were modified. [Production update evidence](../integration/2026-12-23-production-update.json).
 Authenticated production checks from additional peers and a normal coding
 task using a qualified model remain pending.
 
