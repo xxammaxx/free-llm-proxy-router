@@ -3,6 +3,7 @@ package proxy
 import (
 	"log"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -14,6 +15,15 @@ func authMiddleware(token string, next http.Handler) http.Handler {
 		return next
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The admin UI is a static HTML shell without data. It asks for the
+		// proxy token in the browser and sends it on its own /api/v1 calls.
+		// Let the browser load the shell without an Authorization header so
+		// the documented "open /ui and enter the token" flow works.
+		if p := r.URL.Path; (p == "/ui" || strings.HasPrefix(p, "/ui/")) &&
+			(r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		got := r.Header.Get("Authorization")
 		if got == "Bearer "+token || got == token {
 			next.ServeHTTP(w, r)

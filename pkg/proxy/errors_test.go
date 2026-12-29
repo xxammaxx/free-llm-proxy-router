@@ -61,6 +61,44 @@ func TestErrors_Unauthorized(t *testing.T) {
 	decodeOpenAIError(t, rec)
 }
 
+func TestAuthMiddleware_AllowsUIShellWithoutToken(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ui"))
+	})
+	h := authMiddleware("secret", ok)
+
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		for _, path := range []string{"/ui", "/ui/"} {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s %s without token = %d, want 200", method, path, rec.Code)
+			}
+		}
+	}
+	// The API and any non-GET UI request stay behind the token.
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/status"},
+		{http.MethodPost, "/api/v1/approvals"},
+		{http.MethodPost, "/ui"},
+		{http.MethodGet, "/v1/models"},
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s without token = %d, want 401", tc.method, tc.path, rec.Code)
+		}
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/ui", nil)
+	req.Header.Set("Authorization", "Bearer secret")
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /ui with token = %d, want 200", rec.Code)
+	}
+}
+
 func TestErrors_BodyTooLarge(t *testing.T) {
 	rec := httptest.NewRecorder()
 	big := strings.NewReader(`{"model":"auto","x":"` + strings.Repeat("a", maxRequestBodyBytes) + `"}`)
