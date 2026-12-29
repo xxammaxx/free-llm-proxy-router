@@ -8,8 +8,10 @@ never returned: provider views expose only `api_key_env` (the variable name),
 ## Web UI
 
 Open `http://<router>:8080/ui` and enter the proxy token (stored in
-`sessionStorage` only for the tab). The page is a single embedded HTML file
-with vanilla JS, no external resources, and shows:
+`sessionStorage` only for the tab). The HTML shell contains no data and is
+served without a token (GET/HEAD `/ui` only); every API call it makes sends
+the entered token as a `Bearer` header. The page is a single embedded HTML
+file with vanilla JS, no external resources, and shows:
 
 Overview (policy, counts, approval status distribution, open actions),
 Providers (policy fields, credential presence), Models (approval status and
